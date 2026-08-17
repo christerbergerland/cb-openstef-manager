@@ -491,6 +491,104 @@ def bidding_zones():
     return jsonify(VALID_BIDDING_ZONES)
 
 
+@app.route('/api/prices/backfill', methods=['POST'])
+def backfill_prices():
+    """
+    Hämta historiska spotpriser från elprisetjustnu.se för ett datumintervall.
+    API:t har data från 2022 och framåt.
+    Före 2025-10-01: 24 timpriser/dag, efter: 96 kvartspriser/dag.
+    """
+    data = request.json or {}
+    area = data.get('area', DEFAULT_ZONE).upper()
+    bucket = data.get('bucket', INFLUX_BUCKET)
+    start_date = data.get('start_date', '')
+    end_date = data.get('end_date', '')
+
+    if area not in VALID_BIDDING_ZONES:
+        return jsonify({'error': f'Ogiltigt elprisområde: {area}'}), 400
+    if not start_date or not end_date:
+        return jsonify({'error': 'Ange start_date och end_date (YYYY-MM-DD)'}), 400
+
+    try:
+        d_start = datetime.strptime(start_date, '%Y-%m-%d').date()
+        d_end = datetime.strptime(end_date, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'error': 'Ogiltigt datumformat. Använd YYYY-MM-DD'}), 400
+
+    if d_start > d_end:
+        return jsonify({'error': 'start_date måste vara före end_date'}), 400
+
+    max_days = (d_end - d_start).days + 1
+    if max_days > 1500:
+        return jsonify({'error': f'Max ~4 år (1500 dagar) åt gången, begärde {max_days} dagar'}), 400
+
+    try:
+        from influxdb_client import Point
+        from influxdb_client.domain.write_precision import WritePrecision
+        import time as _time
+
+        client = InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG)
+        write_api = client.write_api(write_options=SYNCHRONOUS)
+
+        total_points = 0
+        days_ok = 0
+        days_fail = 0
+        current = d_start
+
+        while current <= d_end:
+            url = f"https://www.elprisetjustnu.se/api/v1/prices/{current.year}/{current.strftime('%m-%d')}_{area}.json"
+            try:
+                r = requests.get(url, timeout=15)
+                if r.status_code != 200:
+                    days_fail += 1
+                    current += timedelta(days=1)
+                    continue
+
+                prices = r.json()
+                points = []
+                for entry in prices:
+                    try:
+                        ts = datetime.fromisoformat(entry['time_start']).astimezone(timezone.utc)
+                        p = Point("spot_price") \
+                            .tag("bidding_zone", area) \
+                            .tag("area", area) \
+                            .field("price_EUR_per_kWh", float(entry.get('EUR_per_kWh', 0))) \
+                            .field("price_sek_kwh", float(entry.get('SEK_per_kWh', 0))) \
+                            .time(ts, WritePrecision.S)
+                        points.append(p)
+                    except Exception:
+                        pass
+
+                if points:
+                    write_api.write(bucket=bucket, record=points)
+                    total_points += len(points)
+                days_ok += 1
+
+            except Exception as ex:
+                logger.warning(f"Backfill {current} {area}: {ex}")
+                days_fail += 1
+
+            current += timedelta(days=1)
+            # Rate limit — max ~2 req/s för att vara snäll mot API:t
+            _time.sleep(0.5)
+
+        client.close()
+        logger.info(f"Backfill klart: {area} {start_date}→{end_date}, {total_points} punkter, {days_ok} dagar OK, {days_fail} missade")
+        return jsonify({
+            'status': 'ok',
+            'area': area,
+            'start_date': start_date,
+            'end_date': end_date,
+            'total_points': total_points,
+            'days_ok': days_ok,
+            'days_failed': days_fail,
+        })
+
+    except Exception as e:
+        logger.error(f"Backfill {area}: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
 # ── API: Export ──────────────────────────────────────────────────────────────
 
 @app.route('/api/export/forecast', methods=['GET'])

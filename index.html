@@ -424,7 +424,7 @@
           <div class="card-title">⚡ Snabbåtgärder</div>
           <div style="display:flex;flex-direction:column;gap:0.75rem">
             <button class="btn btn-primary" onclick="fetchWeather()">
-              🌤 Hämta SMHI-prognos nu
+              🌤 Hämta väderprognos nu
             </button>
             <button class="btn btn-green" onclick="fetchHAPricesQuick()">
               💰 Hämta Nordpool-priser nu
@@ -637,8 +637,7 @@
 
     <!-- WEATHER & PRICES -->
     <div class="panel" id="panel-weather">
-      <div class="grid-2">
-        <div class="card">
+      <div class="card">
           <div class="card-title">🌤 Open-Meteo Väderprognoser</div>
           <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
             Hämtar 10-dygnsprognos från Open-Meteo (gratis, ingen API-nyckel) och skriver till InfluxDB.
@@ -657,43 +656,51 @@
             <input type="text" id="w-bucket" value="realised/autogen">
           </div>
           <button class="btn btn-primary" onclick="fetchWeatherManual()">
-            🌤 Hämta SMHI-prognos
+            🌤 Hämta väderprognos
           </button>
           <span id="weather-spinner" class="spinner hidden" style="margin-left:0.75rem"></span>
           <div id="weather-alert" style="margin-top:1rem"></div>
         </div>
 
-        <div class="card">
-          <div class="card-title">🏠 Home Assistant – Nordpool priser</div>
-          <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
-            Hämtar aktuella och morgondagens spotpriser direkt från din Home Assistant Nordpool-integration.
-          </p>
-          <div class="form-group">
-            <label>Home Assistant URL</label>
-            <input type="text" id="ha-url" value="https://epsr306retsny1k1kfztsg3aj0gjkhbh.ui.nabu.casa">
-          </div>
-          <div class="form-group">
-            <label>Long-Lived Access Token</label>
-            <input type="password" id="ha-token" placeholder="eyJhbGci...">
-          </div>
-          <div class="form-group">
-            <label>Entitet</label>
-            <input type="text" id="ha-entity" value="sensor.nordpool_kwh_se3_sek_2_00_0">
-          </div>
-          <div class="form-group">
-            <label>InfluxDB Bucket</label>
-            <input type="text" id="ha-bucket" value="realised/autogen">
-          </div>
-          <button class="btn btn-green" onclick="fetchHAPrices()">
-            🏠 Hämta priser från HA
-          </button>
-          <span id="ha-spinner" class="spinner hidden" style="margin-left:0.75rem"></span>
-          <div id="ha-alert" style="margin-top:1rem"></div>
-        </div>
+        
         </div>
       </div>
 
-      <div class="card">
+            <div class="card" style="margin-top:1.5rem">
+        <div class="card-title">📅 Backfill — Historiska spotpriser</div>
+        <p style="color:var(--muted);margin-bottom:1rem;font-size:0.85rem">
+          Hämta historiska spotpriser från elprisetjustnu.se (data finns från 2022).
+          Före okt 2025: timpriser, efter: 15-min priser.
+        </p>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Elprisområde</label>
+            <select id="backfill-area">
+              <option value="SE1">SE1</option>
+              <option value="SE2">SE2</option>
+              <option value="SE3" selected>SE3</option>
+              <option value="SE4">SE4</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>InfluxDB Bucket</label>
+            <input type="text" id="backfill-bucket" value="mybucket">
+          </div>
+          <div class="form-group">
+            <label>Startdatum</label>
+            <input type="date" id="backfill-start" value="2022-01-01">
+          </div>
+          <div class="form-group">
+            <label>Slutdatum</label>
+            <input type="date" id="backfill-end" value="2026-08-17">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="runBackfill()" id="backfill-btn">🔄 Starta backfill</button>
+        <div id="backfill-alert" style="margin-top:1rem"></div>
+        <div id="backfill-progress" style="margin-top:0.5rem;color:var(--muted);font-size:0.85rem"></div>
+      </div>
+
+<div class="card">
         <div class="card-title">⏱ Automatisk hämtning</div>
         <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
           Lägg till dessa rader i crontab (<code>crontab -e</code>) för automatisk hämtning:
@@ -1207,6 +1214,59 @@ async function fetchPrices() {
   } catch(e) { log('✗ Nordpool-fel: ' + e.message, 'err'); }
 }
 
+
+// ── Backfill ────────────────────────────────────────────────────────────────
+async function runBackfill() {
+  const btn = document.getElementById('backfill-btn');
+  const spinner = document.getElementById('backfill-spinner');
+  const area = document.getElementById('backfill-area').value;
+  const startDate = document.getElementById('backfill-start').value;
+  const endDate = document.getElementById('backfill-end').value;
+  const bucket = document.getElementById('backfill-bucket').value;
+
+  if (!startDate || !endDate) {
+    showAlert('backfill-alert', '\u2717 Ange start- och slutdatum', 'error');
+    return;
+  }
+
+  const days = Math.ceil((new Date(endDate) - new Date(startDate)) / 86400000) + 1;
+  const est = Math.ceil(days * 0.5 / 60);
+  if (!confirm(`Hämta ${days} dagar med priser för ${area}?\nUppskattad tid: ~${est} min.\nFortsätt?`)) return;
+
+  btn.disabled = true;
+  btn.textContent = '\u23f3 Hämtar...';
+  spinner.classList.remove('hidden');
+  document.getElementById('backfill-progress').textContent = `Hämtar ${area} ${startDate} → ${endDate} (~${days} dagar, ~${est} min)...`;
+
+  try {
+    const res = await fetch('/api/prices/backfill', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ area, start_date: startDate, end_date: endDate, bucket })
+    });
+    const data = await res.json();
+    spinner.classList.add('hidden');
+    btn.disabled = false;
+    btn.textContent = '\U0001f504 Starta backfill';
+
+    if (data.error) {
+      showAlert('backfill-alert', '\u2717 ' + data.error, 'error');
+      document.getElementById('backfill-progress').textContent = '';
+    } else {
+      showAlert('backfill-alert',
+        `\u2713 Klart! ${data.total_points} prispunkter hämtade (${data.days_ok} dagar OK, ${data.days_failed} missade)`, 'success');
+      document.getElementById('backfill-progress').textContent =
+        `Senaste backfill: ${area} ${startDate} → ${endDate}, ${data.total_points} punkter`;
+      log(`Backfill klart: ${area} ${data.total_points} punkter (${data.days_ok}d OK, ${data.days_failed}d miss)`, 'info');
+    }
+  } catch(e) {
+    spinner.classList.add('hidden');
+    btn.disabled = false;
+    btn.textContent = '\U0001f504 Starta backfill';
+    showAlert('backfill-alert', '\u2717 ' + e.message, 'error');
+    document.getElementById('backfill-progress').textContent = '';
+  }
+}
 // ── Utils ─────────────────────────────────────────────────────────────────────
 function showAlert(id, msg, type) {
   document.getElementById(id).innerHTML = `<div class="alert alert-${type === 'error' ? 'error' : type === 'success' ? 'success' : 'info'}">${msg}</div>`;

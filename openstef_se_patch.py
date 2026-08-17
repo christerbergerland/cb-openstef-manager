@@ -255,12 +255,49 @@ def guess_bidding_zone(lat: float, lon: float) -> str:
         return "SE4"
 
 
+
+def _patch_bidding_zone_enum():
+    """Lägg till SE1-SE4 (utan understreck) i BiddingZone enum."""
+    try:
+        from openstef.enums import BiddingZone
+        for zone in ["SE1", "SE2", "SE3", "SE4"]:
+            if not hasattr(BiddingZone, zone):
+                # Dynamiskt lägg till enum-member
+                new_member = object.__new__(BiddingZone)
+                new_member._name_ = zone
+                new_member._value_ = zone
+                BiddingZone._member_map_[zone] = new_member
+                BiddingZone._value2member_map_[zone] = new_member
+        logger.info("SE-patch: BiddingZone enum utökad med SE1-SE4")
+        return True
+    except Exception as e:
+        logger.warning(f"SE-patch: kunde inte patcha BiddingZone enum: {e}")
+        return False
+
+
+def _patch_country_mapping():
+    """Lägg till SE1-SE4 i bidding_zone_to_country_mapping."""
+    try:
+        from openstef.feature_engineering.bidding_zone_to_country_mapping import (
+            BIDDING_ZONE_TO_COUNTRY_CODE_MAPPING,
+        )
+        for zone in ["SE1", "SE2", "SE3", "SE4"]:
+            if zone not in BIDDING_ZONE_TO_COUNTRY_CODE_MAPPING:
+                BIDDING_ZONE_TO_COUNTRY_CODE_MAPPING[zone] = "SE"
+        logger.info("SE-patch: country mapping utökad med SE1-SE4 -> SE")
+        return True
+    except Exception as e:
+        logger.warning(f"SE-patch: kunde inte patcha country mapping: {e}")
+        return False
+
 def apply():
     """Applicera alla SE-patchar. Anropa en gång vid uppstart."""
     logger.info("SE-patch: applicerar patchar för Sverige-stöd...")
     w = _patch_weather_repository()
     p = _patch_prediction_job_defaults()
-    logger.info(f"SE-patch: klart (weather={w}, prediction_job={p})")
+    bz = _patch_bidding_zone_enum()
+    cm = _patch_country_mapping()
+    logger.info(f"SE-patch: klart (weather={w}, prediction_job={p}, bidding_zone_enum={bz}, country_mapping={cm})")
     return w and p
 
 
