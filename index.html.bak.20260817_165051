@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenSTEF Manager</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1e2d45;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --green: #10b981;
+    --red: #ef4444;
+    --yellow: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-display: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100vh; }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 2rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,14,23,0.9);
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.1rem;
+  }
+
+  .logo-text {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.1rem;
+    letter-spacing: -0.02em;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .status-bar {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+  }
+
+  .status-dot {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: all 0.3s;
+  }
+  .dot.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.err { background: var(--red); }
+
+  /* Nav tabs */
+  nav {
+    display: flex;
+    gap: 0;
+    padding: 0 2rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    overflow-x: auto;
+  }
+
+  .tab {
+    padding: 0.875rem 1.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Main */
+  main { flex: 1; padding: 2rem; max-width: 1400px; width: 100%; margin: 0 auto; }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .card-title {
+    font-family: var(--font-display);
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 1.25rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem; }
+
+  /* Forms */
+  .form-group { margin-bottom: 1rem; }
+
+  label {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-bottom: 0.35rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+  }
+
+  input, select, textarea {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.6rem 0.875rem;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input:focus, select:focus { border-color: var(--accent); }
+
+  select option { background: var(--surface2); }
+
+  /* Buttons */
+  .btn {
+    padding: 0.6rem 1.25rem;
+    border: none;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    letter-spacing: 0.03em;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: var(--bg);
+  }
+  .btn-primary:hover { background: #00b8d9; transform: translateY(-1px); }
+
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--red);
+    border: 1px solid var(--red);
+  }
+  .btn-danger:hover { background: var(--red); color: white; }
+
+  .btn-green {
+    background: var(--green);
+    color: var(--bg);
+  }
+  .btn-green:hover { background: #0da371; }
+
+  .btn-purple {
+    background: var(--accent2);
+    color: white;
+  }
+  .btn-purple:hover { background: #6d28d9; }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 3rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface2);
+  }
+
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(0,212,255,0.05); }
+
+  .upload-icon { font-size: 2.5rem; margin-bottom: 0.75rem; opacity: 0.6; }
+  .upload-zone p { color: var(--muted); font-size: 0.8rem; }
+  .upload-zone input { display: none; }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+  }
+
+  th {
+    text-align: left;
+    padding: 0.6rem 1rem;
+    color: var(--muted);
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid rgba(30,45,69,0.5);
+  }
+
+  tr:hover td { background: rgba(0,212,255,0.03); }
+
+  .badge {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    border-radius: 4px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .badge-blue { background: rgba(0,212,255,0.15); color: var(--accent); }
+  .badge-green { background: rgba(16,185,129,0.15); color: var(--green); }
+  .badge-purple { background: rgba(124,58,237,0.15); color: #a78bfa; }
+  .badge-yellow { background: rgba(245,158,11,0.15); color: var(--yellow); }
+
+  /* Alerts */
+  .alert {
+    padding: 0.875rem 1rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .alert-success { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); color: var(--green); }
+  .alert-error { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: var(--red); }
+  .alert-info { background: rgba(0,212,255,0.1); border: 1px solid rgba(0,212,255,0.3); color: var(--accent); }
+
+  /* Stat cards */
+  .stat-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    text-align: center;
+  }
+
+  .stat-value {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 0.4rem;
+  }
+
+  .stat-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; }
+
+  /* Preview table */
+  .preview-table { max-height: 200px; overflow-y: auto; }
+
+  /* Log output */
+  .log {
+    background: #060a12;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    font-size: 0.72rem;
+    color: var(--green);
+    max-height: 180px;
+    overflow-y: auto;
+    font-family: var(--font-mono);
+    line-height: 1.6;
+  }
+
+  .log .err { color: var(--red); }
+  .log .info { color: var(--accent); }
+  .log .warn { color: var(--yellow); }
+
+  /* Spinner */
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid rgba(0,212,255,0.3);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .hidden { display: none !important; }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    main { padding: 1rem; }
+    header { padding: 0.75rem 1rem; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div class="logo-text">OpenSTEF <span>Manager</span></div>
+    </div>
+    <div class="status-bar">
+      <div class="status-dot"><div class="dot" id="dot-mysql"></div>MySQL</div>
+      <div class="status-dot"><div class="dot" id="dot-influx"></div>InfluxDB</div>
+      <div class="status-dot"><div class="dot" id="dot-smhi"></div>Open-Meteo</div>
+    </div>
+  </header>
+
+  <nav>
+    <div class="tab active" onclick="switchTab('overview')">📊 Översikt</div>
+    <div class="tab" onclick="switchTab('stations')">📍 Stationer</div>
+    <div class="tab" onclick="switchTab('upload')">📤 Ladda upp data</div>
+    <div class="tab" onclick="switchTab('weather')">🌤 Väder & Priser</div>
+    <div class="tab" onclick="switchTab('realtime')">🔄 Uppdatera utfall</div>
+    <div class="tab" onclick="switchTab('export')">📥 Exportera prognos</div>
+  </nav>
+
+  <main>
+
+    <!-- OVERVIEW -->
+    <div class="panel active" id="panel-overview">
+      <div class="grid-3" style="margin-bottom:1.5rem">
+        <div class="stat-card">
+          <div class="stat-value" id="stat-jobs">–</div>
+          <div class="stat-label">Prediction Jobs</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-mysql">–</div>
+          <div class="stat-label">MySQL Status</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-influx">–</div>
+          <div class="stat-label">InfluxDB Status</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">⚡ Snabbåtgärder</div>
+          <div style="display:flex;flex-direction:column;gap:0.75rem">
+            <button class="btn btn-primary" onclick="fetchWeather()">
+              🌤 Hämta SMHI-prognos nu
+            </button>
+            <button class="btn btn-green" onclick="fetchHAPricesQuick()">
+              💰 Hämta Nordpool-priser nu
+            </button>
+            <button class="btn btn-secondary" onclick="switchTab('upload')">
+              📤 Ladda upp CSV-data
+            </button>
+            <div class="form-group" style="margin-bottom:0.5rem">
+              <label class="form-label">PID (l�mna tomt f�r alla)</label>
+              <input type="number" id="train-pid" placeholder="t.ex. 461" style="width:100%">
+            </div>
+            <button class="btn btn-primary" onclick="runTraining()" id="btn-train">
+              ⚙️ Starta träning
+            </button>
+            <button class="btn btn-green" onclick="runForecast()" id="btn-forecast">
+              📈 Kör prognos
+            </button>
+            <button class="btn btn-secondary" onclick="loadStatus()">
+              🔄 Uppdatera status
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📋 Systemlogg</div>
+          <div class="log" id="main-log">
+            <span class="info">// OpenSTEF Manager startad</span><br>
+            <span class="info">// Ansluter till tjänster...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📍 Aktiva prediction jobs</div>
+        <div class="table-wrap">
+          <table id="overview-jobs-table">
+            <thead><tr>
+              <th>ID</th><th>Namn</th><th>Typ</th><th>Modell</th><th>Horisont</th><th>Upplösning</th><th>Lat</th><th>Lon</th>
+            </tr></thead>
+            <tbody id="overview-jobs-body">
+              <tr><td colspan="7" style="color:var(--muted);text-align:center">Laddar...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- STATIONS -->
+    <div class="panel" id="panel-stations">
+      <div class="card">
+        <div class="card-title">➕ Skapa ny mätpunkt / prediction job</div>
+        <div class="grid-2">
+          <div>
+            <div class="form-group">
+              <label>Namn</label>
+              <input type="text" id="new-name" placeholder="t.ex. Skåre Förbrukning">
+            </div>
+            <div class="form-group">
+              <label>Forecast-typ</label>
+              <select id="new-type">
+                <option value="demand">demand – förbrukning</option>
+                <option value="wind">wind – vindkraft</option>
+                <option value="solar">solar – solkraft</option>
+                <option value="basecase">basecase</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>SID (unikt ID)</label>
+              <input type="text" id="new-sid" placeholder="t.ex. skare_forbrukning">
+            </div>
+          </div>
+          <div>
+            <div class="form-group">
+              <label>Latitud</label>
+              <input type="number" id="new-lat" value="59.4150" step="0.0001">
+            </div>
+            <div class="form-group">
+              <label>Longitud</label>
+              <input type="number" id="new-lon" value="13.4750" step="0.0001">
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Horisont (min)</label>
+                <input type="number" id="new-horizon" value="2880">
+              </div>
+              <div class="form-group">
+                <label>Upplösning (min)</label>
+                <input type="number" id="new-resolution" value="15">
+              </div>
+            </div>
+              <div class="form-group">
+                <label>Modell</label>
+                <select id="new-model">
+                  <option value="xgb">xgb</option>
+                  <option value="xgb_quantile">xgb_quantile</option>
+                  <option value="lgb">lgb</option>
+                  <option value="linear">linear</option>
+                  <option value="linear_quantile">linear_quantile</option>
+                  <option value="arima">arima</option>
+                </select>
+              </div>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="createJob()">➕ Skapa prediction job</button>
+        <div id="station-alert" style="margin-top:1rem"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📋 Befintliga prediction jobs</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>ID</th><th>Namn</th><th>Typ</th><th>Modell</th>
+              <th>Horisont</th><th>Upplösning</th><th>Lat</th><th>Lon</th><th>Åtgärd</th>
+            </tr></thead>
+            <tbody id="jobs-table-body">
+              <tr><td colspan="9" style="color:var(--muted);text-align:center">Laddar...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- UPLOAD -->
+    <div class="panel" id="panel-upload">
+      <div class="card">
+        <div class="card-title">📤 Ladda upp historisk CSV-data</div>
+        <div class="alert alert-info">
+          ℹ️ Stöder svensk CSV-format (semikolon-separerat, komma-decimal). Tidsstämpelkolumnen auto-detekteras.
+        </div>
+
+        <div class="upload-zone" id="upload-zone" onclick="document.getElementById('csv-file').click()">
+          <div class="upload-icon">📂</div>
+          <p>Klicka eller dra CSV-fil hit</p>
+          <p style="margin-top:0.3rem;font-size:0.7rem">Stöder: .csv (svenska och standard format)</p>
+          <input type="file" id="csv-file" accept=".csv" onchange="previewCSV(this)">
+        </div>
+
+        <div style="margin-top:1.5rem">
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Prediction Job (system-tagg auto-ifylld)</label>
+              <select id="upload-job-select" onchange="onJobSelectChange(this)">
+                <option value="">- Valj prediction job -</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>System-tagg</label>
+              <input type="text" id="upload-system-tag" value="Skoghall_uttag_System_1">
+            </div>
+            <div class="form-group">
+              <label>Radera befintlig data</label>
+              <button class="btn btn-secondary" onclick="deleteInfluxData()" style="width:100%">Radera data i InfluxDB</button>
+            </div>
+          </div>
+        </div>
+        <div id="csv-config" class="hidden" style="margin-top:1.5rem">
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Tidskolumn</label>
+              <select id="time-col"></select>
+            </div>
+            <div class="form-group">
+              <label>Värdekolumn (load/effekt)</label>
+              <select id="value-col"></select>
+            </div>
+            <div class="form-group">
+              <label>InfluxDB Bucket</label>
+              <input type="text" id="upload-bucket" value="realised/autogen">
+            </div>
+            <div class="form-group">
+              <label>Measurement-namn</label>
+              <input type="text" id="upload-measurement" value="power">
+            </div>
+            <div class="form-group">
+              <label>Enhet i CSV-filen</label>
+              <select id="upload-unit">
+                <option value="kW">kW</option>
+                <option value="MW">MW</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-bottom:1rem">
+            <div class="card-title" style="margin-bottom:0.5rem">Förhandsgranskning (5 rader)</div>
+            <div class="preview-table table-wrap">
+              <table id="preview-table">
+                <thead><tr id="preview-head"></tr></thead>
+                <tbody id="preview-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <button class="btn btn-green" onclick="ingestCSV()">⬆️ Ladda upp till InfluxDB</button>
+          <span id="upload-spinner" class="spinner hidden" style="margin-left:0.75rem"></span>
+        </div>
+
+        <div id="upload-alert" style="margin-top:1rem"></div>
+      </div>
+    </div>
+
+    <!-- WEATHER & PRICES -->
+    <div class="panel" id="panel-weather">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">🌤 Open-Meteo Väderprognoser</div>
+          <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
+            Hämtar 10-dygnsprognos från Open-Meteo (gratis, ingen API-nyckel) och skriver till InfluxDB.
+            Inkluderar: temp, vind, molnighet, nederbörd, luftfuktighet, solinstrålning.
+          </p>
+          <div class="form-group">
+            <label>Latitud</label>
+            <input type="number" id="w-lat" value="59.4150" step="0.0001">
+          </div>
+          <div class="form-group">
+            <label>Longitud</label>
+            <input type="number" id="w-lon" value="13.4750" step="0.0001">
+          </div>
+          <div class="form-group">
+            <label>InfluxDB Bucket</label>
+            <input type="text" id="w-bucket" value="realised/autogen">
+          </div>
+          <button class="btn btn-primary" onclick="fetchWeatherManual()">
+            🌤 Hämta SMHI-prognos
+          </button>
+          <span id="weather-spinner" class="spinner hidden" style="margin-left:0.75rem"></span>
+          <div id="weather-alert" style="margin-top:1rem"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🏠 Home Assistant – Nordpool priser</div>
+          <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
+            Hämtar aktuella och morgondagens spotpriser direkt från din Home Assistant Nordpool-integration.
+          </p>
+          <div class="form-group">
+            <label>Home Assistant URL</label>
+            <input type="text" id="ha-url" value="https://epsr306retsny1k1kfztsg3aj0gjkhbh.ui.nabu.casa">
+          </div>
+          <div class="form-group">
+            <label>Long-Lived Access Token</label>
+            <input type="password" id="ha-token" placeholder="eyJhbGci...">
+          </div>
+          <div class="form-group">
+            <label>Entitet</label>
+            <input type="text" id="ha-entity" value="sensor.nordpool_kwh_se3_sek_2_00_0">
+          </div>
+          <div class="form-group">
+            <label>InfluxDB Bucket</label>
+            <input type="text" id="ha-bucket" value="realised/autogen">
+          </div>
+          <button class="btn btn-green" onclick="fetchHAPrices()">
+            🏠 Hämta priser från HA
+          </button>
+          <span id="ha-spinner" class="spinner hidden" style="margin-left:0.75rem"></span>
+          <div id="ha-alert" style="margin-top:1rem"></div>
+        </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">⏱ Automatisk hämtning</div>
+        <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
+          Lägg till dessa rader i crontab (<code>crontab -e</code>) för automatisk hämtning:
+        </p>
+        <div class="log" style="color:var(--text)">
+# HA Nordpool priser – varje timme<br>
+0 * * * * curl -s -X POST http://localhost:5000/api/prices/fetch_ha -H "Content-Type: application/json" -d '{"ha_url":"https://epsr306retsny1k1kfztsg3aj0gjkhbh.ui.nabu.casa","ha_token":"DIN_TOKEN","entity":"sensor.nordpool_kwh_se3_sek_2_00_0","bucket":"realised/autogen"}' >> /tmp/ha_prices.log 2>&1<br><br>
+# Väder – var 6:e timme<br>
+0 */6 * * * curl -s -X POST http://localhost:5000/api/weather/fetch -H "Content-Type: application/json" -d '{"lat":59.4150,"lon":13.4750}' >> /tmp/smhi.log 2>&1<br><br>
+# Forecast – var 15:e minut<br>
+*/15 * * * * cd ~/Desktop/openstef-reference/openstef_example_tasks && MLFLOW_TRACKING_URI=http://localhost:8099 PYTHONIOENCODING=utf-8 venv/bin/python make_prediction.py >> /tmp/forecast.log 2>&1
+        </div>
+      </div>
+    </div>
+
+    <!-- REALTIME UPDATE -->
+    <div class="panel" id="panel-realtime">
+      <div class="card">
+        <div class="card-title">🔄 Uppdatera utfall löpande</div>
+        <div class="alert alert-info">
+          ℹ️ Ladda upp ny mätdata (utfall) för att hålla modellerna uppdaterade.
+          Datan skrivs direkt till InfluxDB och används vid nästa forecast-körning.
+        </div>
+
+        <div class="upload-zone" id="rt-upload-zone" onclick="document.getElementById('rt-csv-file').click()">
+          <div class="upload-icon">📈</div>
+          <p>Ladda upp ny mätdata (utfall)</p>
+          <p style="margin-top:0.3rem;font-size:0.7rem">Samma format som historisk data</p>
+          <input type="file" id="rt-csv-file" accept=".csv" onchange="previewRTCSV(this)">
+        </div>
+
+        <div id="rt-config" class="hidden" style="margin-top:1.5rem">
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Tidskolumn</label>
+              <select id="rt-time-col"></select>
+            </div>
+            <div class="form-group">
+              <label>Värdekolumn</label>
+              <select id="rt-value-col"></select>
+            </div>
+            <div class="form-group">
+              <label>Prediction Job (PID)</label>
+              <select id="rt-pid"></select>
+            </div>
+            <div class="form-group">
+              <label>Measurement</label>
+              <input type="text" id="rt-measurement" value="load">
+            </div>
+          </div>
+
+          <div style="margin-bottom:1rem">
+            <div class="preview-table table-wrap">
+              <table id="rt-preview-table">
+                <thead><tr id="rt-preview-head"></tr></thead>
+                <tbody id="rt-preview-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <button class="btn btn-green" onclick="ingestRTCSV()">⬆️ Uppdatera utfall i InfluxDB</button>
+          <span id="rt-spinner" class="spinner hidden" style="margin-left:0.75rem"></span>
+        </div>
+
+        <div id="rt-alert" style="margin-top:1rem"></div>
+      </div>
+    </div>
+
+    <!-- EXPORT -->
+    <div class="panel" id="panel-export">
+      <div class="card">
+        <div class="card-title">📥 Exportera prognosdata till CSV</div>
+        <div class="alert alert-info">
+          ℹ️ Exporterar prognosdata från InfluxDB som CSV-fil med semikolon-separator.
+          Inkluderar: tidsstämpel, pid, forecast, stdev, tAhead och kvantiler (P05/P50/P95).
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="form-group">
+              <label>Prediction Job (PID)</label>
+              <select id="export-pid">
+                <option value="">– Alla PIDs –</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Tidsperiod (timmar bakåt + framåt)</label>
+              <select id="export-hours">
+                <option value="24">Senaste 24 timmar</option>
+                <option value="48" selected>Senaste 48 timmar</option>
+                <option value="72">Senaste 72 timmar</option>
+                <option value="168">Senaste 7 dagar</option>
+                <option value="720">Senaste 30 dagar</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Measurement</label>
+              <select id="export-measurement">
+                <option value="prediction">prediction (standard forecast)</option>
+                <option value="prediction_tAheads">prediction_tAheads (per tAhead)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>InfluxDB Bucket</label>
+              <input type="text" id="export-bucket" value="forecast_latest/autogen">
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:1rem">
+            <div class="stat-card">
+              <div class="stat-value" style="font-size:1.2rem">📊</div>
+              <div class="stat-label" style="margin-top:0.5rem">Fält som exporteras</div>
+              <div style="margin-top:0.75rem;text-align:left;font-size:0.72rem;color:var(--muted);line-height:1.8">
+                <div>• <code style="color:var(--accent)">timestamp</code> – tidsstämpel (UTC)</div>
+                <div>• <code style="color:var(--accent)">pid</code> – prediction job ID</div>
+                <div>• <code style="color:var(--accent)">forecast</code> – prognosvärde (MW)</div>
+                <div>• <code style="color:var(--accent)">stdev</code> – standardavvikelse</div>
+                <div>• <code style="color:var(--accent)">tAhead</code> – horisonttid (h)</div>
+                <div>• <code style="color:var(--accent)">quantile_P05/P50/P95</code></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:1rem;margin-top:0.5rem">
+          <button class="btn btn-primary" onclick="exportForecast()">
+            📥 Ladda ner CSV
+          </button>
+          <button class="btn btn-secondary" onclick="loadExportPids()">
+            🔄 Uppdatera PID-lista
+          </button>
+          <span id="export-spinner" class="spinner hidden"></span>
+        </div>
+
+        <div id="export-alert" style="margin-top:1rem"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">💡 Tips – importera i Excel</div>
+        <div style="font-size:0.78rem;color:var(--muted);line-height:1.8">
+          <p>CSV-filen använder <strong style="color:var(--text)">semikolon (;)</strong> som separator och punkt som decimal.</p>
+          <p style="margin-top:0.5rem">I Excel: <strong style="color:var(--text)">Data → Hämta data → Från text/CSV</strong> → välj semikolon som avgränsare.</p>
+          <p style="margin-top:0.5rem">Tidsstämplar är i <strong style="color:var(--text)">UTC</strong> – lägg till 1h (sommartid: 2h) för svensk tid.</p>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── Tab switching ─────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const panels = ['overview','stations','upload','weather','realtime','export'];
+    t.classList.toggle('active', panels[i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  if (name === 'overview') { loadStatus(); loadOverviewJobs(); }
+  if (name === 'stations') loadJobs();
+  if (name === 'realtime') loadJobsForSelect();
+  if (name === 'upload') loadJobsDropdown();
+  if (name === 'export') loadExportPids();
+}
+
+// ── Logging ───────────────────────────────────────────────────────────────────
+function log(msg, type='') {
+  const el = document.getElementById('main-log');
+  const ts = new Date().toLocaleTimeString('sv-SE');
+  el.innerHTML += `<span class="${type}">[${ts}] ${msg}</span><br>`;
+  el.scrollTop = el.scrollHeight;
+}
+
+// ── Status ────────────────────────────────────────────────────────────────────
+async function loadStatus() {
+  try {
+    const res = await fetch('/api/status');
+    const data = await res.json();
+
+    const setDot = (id, ok) => {
+      document.getElementById(id).className = 'dot ' + (ok ? 'ok' : 'err');
+    };
+
+    setDot('dot-mysql', data.mysql?.ok);
+    setDot('dot-influx', data.influxdb?.ok);
+    setDot('dot-smhi', data.smhi?.ok);
+
+    document.getElementById('stat-mysql').textContent = data.mysql?.ok ? '✓' : '✗';
+    document.getElementById('stat-influx').textContent = data.influxdb?.ok ? '✓' : '✗';
+    document.getElementById('stat-jobs').textContent = data.mysql?.jobs ?? '–';
+
+    log('Status uppdaterad', 'info');
+  } catch(e) {
+    log('Kunde inte nå backend – kör app.py?', 'err');
+  }
+}
+
+// ── Jobs overview ─────────────────────────────────────────────────────────────
+async function loadOverviewJobs() {
+  try {
+    const res = await fetch('/api/jobs');
+    const jobs = await res.json();
+    const tbody = document.getElementById('overview-jobs-body');
+    if (!jobs.length) { tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center">Inga jobs hittades</td></tr>'; return; }
+    tbody.innerHTML = jobs.map(j => `
+      <tr>
+        <td><span class="badge badge-blue">${j.id}</span></td>
+        <td>${j.name}</td>
+        <td><span class="badge badge-purple">${j.forecast_type}</span></td>
+        <td><span class="badge badge-green">${j.model || "xgb"}</span></td>
+        <td>${j.horizon_minutes} min</td>
+        <td>${j.resolution_minutes} min</td>
+        <td>${j.lat ?? "—"}</td>
+        <td>${j.lon ?? "—"}</td>
+      </tr>`).join('');
+  } catch(e) { /* silent */ }
+}
+
+async function loadJobs() {
+  try {
+    const res = await fetch('/api/jobs');
+    const jobs = await res.json();
+    const tbody = document.getElementById('jobs-table-body');
+    if (!jobs.length) { tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);text-align:center">Inga jobs hittades</td></tr>'; return; }
+    tbody.innerHTML = jobs.map(j => `
+      <tr>
+        <td><span class="badge badge-blue">${j.id}</span></td>
+        <td>${j.name}</td>
+        <td><span class="badge badge-purple">${j.forecast_type}</span></td>
+                <td><span class="badge badge-green">${j.model || "xgb"}</span></td>
+        <td>${j.horizon_minutes} min</td>
+        <td>${j.resolution_minutes} min</td>
+        <td>${j.lat ?? "—"}</td>
+        <td>${j.lon ?? "—"}</td>
+        <td><button class="btn btn-secondary" onclick="editJob(${j.id})" style="margin-right:4px">✏️</button><button class="btn btn-danger" onclick="deleteJob(${j.id})">🗑</button></td>
+      </tr>`).join('');
+  } catch(e) {
+    document.getElementById('jobs-table-body').innerHTML = '<tr><td colspan="9" style="color:var(--red)">Fel: ' + e.message + '</td></tr>';
+  }
+}
+
+async function loadJobsForSelect() {
+  try {
+    const res = await fetch('/api/jobs');
+    const jobs = await res.json();
+    const sel = document.getElementById('rt-pid');
+    sel.innerHTML = jobs.map(j => `<option value="${j.id}">${j.id} – ${j.name}</option>`).join('');
+  } catch(e) {}
+}
+
+async function createJob() {
+  const data = {
+    name: document.getElementById('new-name').value,
+    forecast_type: document.getElementById('new-type').value,
+    sid: document.getElementById('new-sid').value,
+    lat: document.getElementById('new-lat').value,
+    lon: document.getElementById('new-lon').value,
+    horizon_minutes: document.getElementById('new-horizon').value,
+    resolution_minutes: document.getElementById('new-resolution').value,
+    model: document.getElementById('new-model').value,
+  };
+  if (!data.name) { showAlert('station-alert', 'Ange ett namn', 'error'); return; }
+  if (!data.sid) data.sid = data.name.toLowerCase().replace(/\s+/g, '_');
+
+  try {
+    const res = await fetch('/api/jobs', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    const result = await res.json();
+    if (result.error) throw new Error(result.error);
+    showAlert('station-alert', `✓ Prediction job skapad med ID ${result.id}`, 'success');
+    log(`Ny station skapad: ${data.name} (ID ${result.id})`, 'info');
+    loadJobs();
+  } catch(e) {
+    showAlert('station-alert', '✗ ' + e.message, 'error');
+  }
+}
+
+async function deleteJob(id) {
+  if (!confirm(`Ta bort prediction job ${id}?`)) return;
+  try {
+    await fetch('/api/jobs/' + id, { method: 'DELETE' });
+    loadJobs();
+    log(`Job ${id} borttaget`, 'warn');
+  } catch(e) {}
+}
+
+// ── CSV Upload ────────────────────────────────────────────────────────────────
+let csvFile = null;
+
+async function previewCSV(input) {
+  csvFile = input.files[0];
+  if (!csvFile) return;
+  const fd = new FormData();
+  fd.append('file', csvFile);
+  try {
+    const res = await fetch('/api/upload/preview', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) { showAlert('upload-alert', data.error, 'error'); return; }
+
+    // Fill selects
+    const cols = data.columns;
+    ['time-col','value-col'].forEach(id => {
+      document.getElementById(id).innerHTML = cols.map(c => `<option value="${c}">${c}</option>`).join('');
+    });
+    // Auto-select time column
+    const timeGuess = cols.find(c => /tid|time|datum|date|timestamp/i.test(c));
+    if (timeGuess) document.getElementById('time-col').value = timeGuess;
+    const loadGuess = cols.find(c => /load|effekt|power/i.test(c));
+    if (loadGuess) document.getElementById('value-col').value = loadGuess;
+
+    // Preview table
+    const head = document.getElementById('preview-head');
+    const body = document.getElementById('preview-body');
+    head.innerHTML = cols.map(c => `<th>${c}</th>`).join('');
+    body.innerHTML = data.preview.map(row => '<tr>' + cols.map(c => `<td>${row[c]??''}</td>`).join('') + '</tr>').join('');
+
+    document.getElementById('csv-config').classList.remove('hidden');
+    log(`Fil laddad: ${csvFile.name} (${cols.length} kolumner, sep="${data.separator}")`, 'info');
+  } catch(e) {
+    showAlert('upload-alert', 'Fel vid förhandsgranskning: ' + e.message, 'error');
+  }
+}
+
+async function ingestCSV() {
+  if (!csvFile) return;
+  const spinner = document.getElementById('upload-spinner');
+  spinner.classList.remove('hidden');
+  const fd = new FormData();
+  fd.append('file', csvFile);
+  fd.append('time_col', document.getElementById('time-col').value);
+  fd.append('value_col', document.getElementById('value-col').value);
+  fd.append('bucket', document.getElementById('upload-bucket').value);
+  fd.append('measurement', document.getElementById('upload-measurement').value);
+  fd.append('system_tag', document.getElementById('upload-system-tag').value);
+  try {
+    const res = await fetch('/api/upload/ingest', { method: 'POST', body: fd });
+    const data = await res.json();
+    spinner.classList.add('hidden');
+    if (data.error) { showAlert('upload-alert', 'Fel: ' + data.error, 'error'); return; }
+    showAlert('upload-alert', 'OK: ' + data.rows + ' rader skrivna till InfluxDB', 'success');
+  } catch(e) {
+    spinner.classList.add('hidden');
+    showAlert('upload-alert', 'Fel: ' + e.message, 'error');
+  }
+}
+async function loadJobsDropdown() {
+  const res = await fetch('/api/jobs');
+  const jobs = await res.json();
+  const sel = document.getElementById('upload-job-select');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">- Valj prediction job -</option>';
+  jobs.forEach(j => {
+    const opt = document.createElement('option');
+    opt.value = j.id;
+    opt.textContent = j.name + ' (pid: ' + j.id + ')';
+    sel.appendChild(opt);
+  });
+}
+document.addEventListener('DOMContentLoaded', loadJobsDropdown);
+
+async function onJobSelectChange(sel) {
+  const pid = sel.value;
+  if (!pid) return;
+  const res = await fetch('/api/jobs');
+  const jobs = await res.json();
+  const job = jobs.find(j => String(j.id) === String(pid));
+  if (job && job.name) {
+    document.getElementById('upload-system-tag').value = job.sid || job.system_tag || job.name + '_uttag_System_1';
+  }
+}
+
+async function deleteInfluxData() {
+  const system = document.getElementById('upload-system-tag').value;
+  const bucket = document.getElementById('upload-bucket').value;
+  if (!system) { alert('Ange system-tagg f�rst!'); return; }
+  if (!confirm('Radera ALL data f�r ' + system + ' i ' + bucket + '?')) return;
+  const res = await fetch('/api/influx/delete', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({system: system, bucket: bucket})
+  });
+  const data = await res.json();
+  if (data.ok) alert('Data raderad!');
+  else alert('Fel: ' + data.error);
+}
+// ── Realtime CSV ──────────────────────────────────────────────────────────────
+let rtFile = null;
+
+async function previewRTCSV(input) {
+  rtFile = input.files[0];
+  if (!rtFile) return;
+  const fd = new FormData();
+  fd.append('file', rtFile);
+  try {
+    const res = await fetch('/api/upload/preview', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) return;
+    const cols = data.columns;
+    ['rt-time-col','rt-value-col'].forEach(id => {
+      document.getElementById(id).innerHTML = cols.map(c => `<option value="${c}">${c}</option>`).join('');
+    });
+    const timeGuess = cols.find(c => /tid|time|datum|date|timestamp/i.test(c));
+    if (timeGuess) document.getElementById('rt-time-col').value = timeGuess;
+
+    document.getElementById('rt-preview-head').innerHTML = cols.map(c => `<th>${c}</th>`).join('');
+    document.getElementById('rt-preview-body').innerHTML = data.preview.map(row =>
+      '<tr>' + cols.map(c => `<td>${row[c]??''}</td>`).join('') + '</tr>').join('');
+
+    document.getElementById('rt-config').classList.remove('hidden');
+    loadJobsForSelect();
+  } catch(e) {}
+}
+
+async function ingestRTCSV() {
+  if (!rtFile) return;
+  const spinner = document.getElementById('rt-spinner');
+  spinner.classList.remove('hidden');
+  const fd = new FormData();
+  fd.append('file', rtFile);
+  fd.append('time_col', document.getElementById('rt-time-col').value);
+  fd.append('value_col', document.getElementById('rt-value-col').value);
+  fd.append('bucket', 'openstef');
+  fd.append('measurement', document.getElementById('rt-measurement').value);
+  fd.append('pid', document.getElementById('rt-pid').value);
+  try {
+    const res = await fetch('/api/upload/ingest', { method: 'POST', body: fd });
+    const data = await res.json();
+    spinner.classList.add('hidden');
+    if (data.error) { showAlert('rt-alert', '✗ ' + data.error, 'error'); return; }
+    showAlert('rt-alert', `✓ ${data.rows} rader uppdaterade i InfluxDB`, 'success');
+    log(`Utfall uppdaterat: ${data.rows} rader`, 'info');
+  } catch(e) {
+    spinner.classList.add('hidden');
+    showAlert('rt-alert', '✗ ' + e.message, 'error');
+  }
+}
+
+// ── Weather ───────────────────────────────────────────────────────────────────
+async function fetchWeatherManual() {
+  const spinner = document.getElementById('weather-spinner');
+  spinner.classList.remove('hidden');
+  try {
+    const res = await fetch('/api/weather/fetch', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        lat: parseFloat(document.getElementById('w-lat').value),
+        lon: parseFloat(document.getElementById('w-lon').value),
+        bucket: document.getElementById('w-bucket').value
+      })
+    });
+    const data = await res.json();
+    spinner.classList.add('hidden');
+    if (data.error) { showAlert('weather-alert', '✗ ' + data.error, 'error'); return; }
+    showAlert('weather-alert', `✓ ${data.rows} tidpunkter hämtade från SMHI (${data.lat}, ${data.lon})`, 'success');
+    log(`SMHI-prognos hämtad: ${data.rows} rader`, 'info');
+  } catch(e) {
+    spinner.classList.add('hidden');
+    showAlert('weather-alert', '✗ ' + e.message, 'error');
+  }
+}
+
+async function fetchWeather() {
+  try {
+    const res = await fetch('/api/weather/fetch', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({lat: 59.4150, lon: 13.4750})
+    });
+    const data = await res.json();
+    log(data.error ? '✗ SMHI: ' + data.error : `✓ SMHI: ${data.rows} rader hämtade`, data.error ? 'err' : 'info');
+  } catch(e) { log('✗ SMHI-fel: ' + e.message, 'err'); }
+}
+
+// ── Prices ────────────────────────────────────────────────────────────────────
+async function fetchPricesManual() {
+  const spinner = document.getElementById('price-spinner');
+  spinner.classList.remove('hidden');
+  try {
+    const res = await fetch('/api/prices/fetch', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        area: document.getElementById('price-area').value,
+        bucket: document.getElementById('price-bucket').value
+      })
+    });
+    const data = await res.json();
+    spinner.classList.add('hidden');
+    if (data.error) { showAlert('price-alert', '✗ ' + data.error, 'error'); return; }
+    showAlert('price-alert', `✓ ${data.rows} timmar hämtade för ${data.area}`, 'success');
+    log(`Nordpool-priser hämtade: ${data.rows} timmar (${data.area})`, 'info');
+  } catch(e) {
+    spinner.classList.add('hidden');
+    showAlert('price-alert', '✗ ' + e.message, 'error');
+  }
+}
+
+async function fetchPrices() {
+  try {
+    const res = await fetch('/api/prices/fetch', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({area: 'SE3'})
+    });
+    const data = await res.json();
+    log(data.error ? '✗ Nordpool: ' + data.error : `✓ Nordpool: ${data.rows} timmar hämtade`, data.error ? 'err' : 'info');
+  } catch(e) { log('✗ Nordpool-fel: ' + e.message, 'err'); }
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function showAlert(id, msg, type) {
+  document.getElementById(id).innerHTML = `<div class="alert alert-${type === 'error' ? 'error' : type === 'success' ? 'success' : 'info'}">${msg}</div>`;
+  setTimeout(() => { document.getElementById(id).innerHTML = ''; }, 6000);
+}
+
+// Drag & drop
+['upload-zone','rt-upload-zone'].forEach(id => {
+  const zone = document.getElementById(id);
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('drag');
+    const input = zone.querySelector('input[type=file]');
+    input.files = e.dataTransfer.files;
+    input.dispatchEvent(new Event('change'));
+  });
+});
+
+async function fetchHAPricesQuick() {
+  try {
+    const res = await fetch('/api/prices/fetch_ha', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({bucket: 'realised/autogen'})
+    });
+    const data = await res.json();
+    log(data.error ? 'â HA-priser: ' + data.error : `â HA-priser: ${data.rows} rader hamtade`, data.error ? 'err' : 'info');
+  } catch(e) { log('â HA-priser: ' + e.message, 'err'); }
+}
+
+async function fetchHAPrices() {
+  const spinner = document.getElementById('ha-spinner');
+  spinner.classList.remove('hidden');
+  try {
+    const res = await fetch('/api/prices/fetch_ha', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        ha_url: document.getElementById('ha-url').value,
+        ha_token: document.getElementById('ha-token').value,
+        entity: document.getElementById('ha-entity').value,
+        bucket: document.getElementById('ha-bucket').value,
+      })
+    });
+    const data = await res.json();
+    spinner.classList.add('hidden');
+    if (data.error) { showAlert('ha-alert', '✗ ' + data.error, 'error'); return; }
+    showAlert('ha-alert', `✓ ${data.rows} prisrader hämtade från Home Assistant`, 'success');
+    log(`HA Nordpool: ${data.rows} rader sparade till InfluxDB`, 'info');
+  } catch(e) {
+    spinner.classList.add('hidden');
+    showAlert('ha-alert', '✗ ' + e.message, 'error');
+  }
+}
+
+
+async function loadExportPids() {
+  try {
+    const res = await fetch('/api/export/jobs');
+    const pids = await res.json();
+    const sel = document.getElementById('export-pid');
+    sel.innerHTML = '<option value="">– Alla PIDs –</option>' +
+      pids.map(p => `<option value="${p}">${p}</option>`).join('');
+  } catch(e) {}
+}
+
+function exportForecast() {
+  const pid = document.getElementById('export-pid').value;
+  const hours = document.getElementById('export-hours').value;
+  const measurement = document.getElementById('export-measurement').value;
+  const bucket = document.getElementById('export-bucket').value;
+
+  const spinner = document.getElementById('export-spinner');
+  spinner.classList.remove('hidden');
+
+  const params = new URLSearchParams({ hours, measurement, bucket });
+  if (pid) params.append('pid', pid);
+
+  // Trigger download via hidden link
+  const url = `/api/export/forecast?${params}`;
+  fetch(url)
+    .then(res => {
+      spinner.classList.add('hidden');
+      if (!res.ok) return res.json().then(d => { throw new Error(d.error); });
+      return res.blob();
+    })
+    .then(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      const pid_str = pid || 'alla';
+      a.download = `prognos_${pid_str}_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      showAlert('export-alert', '✓ CSV-fil nedladdad', 'success');
+      log(`Prognos exporterad: PID=${pid_str}, ${hours}h`, 'info');
+    })
+    .catch(e => {
+      spinner.classList.add('hidden');
+      showAlert('export-alert', '✗ ' + e.message, 'error');
+    });
+}
+
+// Init
+loadStatus();
+loadOverviewJobs();
+</script>
+
+<div id="edit-modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:var(--card);border-radius:12px;padding:2rem;width:90%;max-width:500px;max-height:90vh;overflow-y:auto;">
+    <h3 style="margin-bottom:1.5rem;color:var(--accent)">✏️ Redigera Prediction Job</h3>
+    <input type="hidden" id="edit-id">
+    <div class="form-group"><label>Namn</label><input type="text" id="edit-name"></div>
+    <div class="form-group"><label>Typ</label><select id="edit-type"><option value="demand">demand</option><option value="wind">wind</option><option value="solar">solar</option></select></div>
+    <div class="form-group"><label>System ID (sid)</label><input type="text" id="edit-sid"></div>
+    <div class="form-group"><label>Latitud</label><input type="number" id="edit-lat" step="0.0001"></div>
+    <div class="form-group"><label>Longitud</label><input type="number" id="edit-lon" step="0.0001"></div>
+    <div class="form-group"><label>Horisont (minuter)</label><input type="number" id="edit-horizon"></div>
+    <div class="form-group"><label>Upplösning (minuter)</label><input type="number" id="edit-resolution"></div>
+    <div class="form-group"><label>Modell</label><select id="edit-model"><option value="xgb">xgb</option><option value="lgb">lgb</option><option value="linear">linear</option></select></div>
+    <div style="display:flex;gap:1rem;margin-top:1.5rem">
+      <button class="btn btn-primary" onclick="saveJob()" style="flex:1">💾 Spara</button>
+      <button class="btn btn-secondary" onclick="closeEditModal()" style="flex:1">Avbryt</button>
+    </div>
+  </div>
+</div>
+<script>
+
+async function editJob(id) {
+  const res = await fetch('/api/jobs');
+  const jobs = await res.json();
+  const j = jobs.find(x => x.id === id);
+  if (!j) return alert('Job hittades inte');
+  document.getElementById('edit-id').value = j.id;
+  document.getElementById('edit-name').value = j.name || '';
+  document.getElementById('edit-type').value = j.forecast_type || 'demand';
+  document.getElementById('edit-sid').value = j.sid || '';
+  document.getElementById('edit-lat').value = j.lat || '';
+  document.getElementById('edit-lon').value = j.lon || '';
+  document.getElementById('edit-horizon').value = j.horizon_minutes || 2880;
+  document.getElementById('edit-resolution').value = j.resolution_minutes || 15;
+  document.getElementById('edit-model').value = j.model || 'xgb';
+  document.getElementById('edit-modal').style.display = 'flex';
+}
+function closeEditModal() {
+  document.getElementById('edit-modal').style.display = 'none';
+}
+async function saveJob() {
+  const id = document.getElementById('edit-id').value;
+  const data = {
+    name: document.getElementById('edit-name').value,
+    forecast_type: document.getElementById('edit-type').value,
+    sid: document.getElementById('edit-sid').value,
+    lat: parseFloat(document.getElementById('edit-lat').value),
+    lon: parseFloat(document.getElementById('edit-lon').value),
+    horizon_minutes: parseInt(document.getElementById('edit-horizon').value),
+    resolution_minutes: parseInt(document.getElementById('edit-resolution').value),
+    model: document.getElementById('edit-model').value,
+  };
+  const res = await fetch('/api/jobs/' + id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+  const result = await res.json();
+  if (result.error) { alert('Fel: ' + result.error); return; }
+  closeEditModal();
+  loadJobs();
+}
+
+</script>
+</body>
+<script>
+async function runTraining() {
+  const btn = document.getElementById('btn-train');
+  btn.disabled = true; btn.textContent = 'Tranar...';
+  try {
+    const pid = document.getElementById('train-pid') ? document.getElementById('train-pid').value : '';
+  const res = await fetch('/api/run/train', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pid: pid || null})});
+    const data = await res.json();
+    log(data.message || data.error, data.error ? 'error' : 'info');
+  } catch(e) { log('Fel: ' + e.message, 'error'); }
+  btn.disabled = false; btn.textContent = 'Starta traning';
+}
+async function runForecast() {
+  const btn = document.getElementById('btn-forecast');
+  btn.disabled = true; btn.textContent = 'Kor prognos...';
+  try {
+    const res = await fetch('/api/run/forecast', {method: 'POST'});
+    const data = await res.json();
+    log(data.message || data.error, data.error ? 'error' : 'info');
+  } catch(e) { log('Fel: ' + e.message, 'error'); }
+  btn.disabled = false; btn.textContent = 'Kor prognos';
+}
+</script>
+</body>
+</html>
