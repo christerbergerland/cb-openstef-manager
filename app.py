@@ -362,6 +362,124 @@ def fetch_weather():
         return jsonify({'error': str(e)}), 500
 
 
+# ── API: Väder-backfill (Open-Meteo Archive) ─────────────────────────────────
+
+WEATHER_ZONES = {
+    'SE1': {'name': 'Luleå',     'lat': 65.58, 'lon': 22.15},
+    'SE2': {'name': 'Sundsvall', 'lat': 62.39, 'lon': 17.31},
+    'SE3': {'name': 'Karlstad',  'lat': 59.41, 'lon': 13.48},
+    'SE4': {'name': 'Malmö',     'lat': 55.60, 'lon': 13.00},
+}
+
+@app.route('/api/weather/backfill', methods=['POST'])
+def backfill_weather():
+    """Backfill historisk väderdata från Open-Meteo Archive API."""
+    import time as _time
+    data = request.json or {}
+    area = data.get('area', 'SE3')
+    start_date = data.get('start_date', '2022-01-01')
+    end_date = data.get('end_date', '2026-08-21')
+    bucket = data.get('bucket', INFLUX_BUCKET)
+
+    if area not in WEATHER_ZONES:
+        return jsonify({'error': f'Ogiltig zon: {area}'}), 400
+
+    zone = WEATHER_ZONES[area]
+    lat, lon = zone['lat'], zone['lon']
+
+    # Open-Meteo archive API klarar max ~1 år per request
+    # Dela upp i chunk om 365 dagar
+    from datetime import date as _date
+    d_start = _date.fromisoformat(start_date)
+    d_end = _date.fromisoformat(end_date)
+
+    if d_start >= d_end:
+        return jsonify({'error': 'start_date måste vara före end_date'}), 400
+
+    total_points = 0
+    chunks_ok = 0
+    chunks_fail = 0
+    errors = []
+
+    try:
+        chunk_start = d_start
+        while chunk_start < d_end:
+            chunk_end = min(chunk_start + timedelta(days=364), d_end)
+
+            url = (
+                f"https://archive-api.open-meteo.com/v1/archive"
+                f"?latitude={lat}&longitude={lon}"
+                f"&start_date={chunk_start.isoformat()}&end_date={chunk_end.isoformat()}"
+                f"&hourly=temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover"
+                f"&timezone=UTC"
+            )
+
+            logger.info(f"Weather backfill {area}/{zone['name']}: {chunk_start} → {chunk_end}")
+
+            try:
+                resp = requests.get(url, timeout=60)
+                resp.raise_for_status()
+                om = resp.json()
+
+                records = []
+                for i, t_str in enumerate(om['hourly']['time']):
+                    t = datetime.fromisoformat(t_str).replace(tzinfo=timezone.utc)
+                    records.append({
+                        'time': t,
+                        'temp': om['hourly']['temperature_2m'][i],
+                        'wind_speed': om['hourly']['wind_speed_10m'][i],
+                        'radiation': om['hourly']['shortwave_radiation'][i],
+                        'cloud_cover': om['hourly']['cloud_cover'][i],
+                    })
+
+                df = pd.DataFrame(records).set_index('time').dropna(how='all')
+
+                if len(df) > 0:
+                    client, write_api = get_influx_write()
+                    from influxdb_client import Point
+                    points = []
+                    for idx, row in df.iterrows():
+                        p = Point('weather_history') \
+                            .tag('area', area) \
+                            .tag('location', zone['name']) \
+                            .field('temp', float(row['temp']) if pd.notna(row['temp']) else None) \
+                            .field('wind_speed', float(row['wind_speed']) if pd.notna(row['wind_speed']) else None) \
+                            .field('radiation', float(row['radiation']) if pd.notna(row['radiation']) else None) \
+                            .field('cloud_cover', float(row['cloud_cover']) if pd.notna(row['cloud_cover']) else None) \
+                            .time(idx)
+                        points.append(p)
+                    write_api.write(bucket=bucket, org=INFLUX_ORG, record=points)
+                    client.close()
+                    total_points += len(points)
+
+                chunks_ok += 1
+                _time.sleep(1)  # Rate limit
+
+            except Exception as chunk_err:
+                logger.error(f"Weather backfill chunk {chunk_start}→{chunk_end}: {chunk_err}")
+                errors.append(f"{chunk_start}: {chunk_err}")
+                chunks_fail += 1
+
+            chunk_start = chunk_end + timedelta(days=1)
+
+        return jsonify({
+            'status': 'ok',
+            'area': area,
+            'location': zone['name'],
+            'lat': lat, 'lon': lon,
+            'start_date': start_date,
+            'end_date': end_date,
+            'total_points': total_points,
+            'chunks_ok': chunks_ok,
+            'chunks_failed': chunks_fail,
+            'errors': errors[:5],
+        })
+
+    except Exception as e:
+        logger.error(f"Weather backfill {area}: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
 # ── API: Home Assistant Nordpool prices ───────────────────────────────────────
 
 @app.route('/api/prices/fetch_ha', methods=['POST'])
@@ -587,6 +705,66 @@ def backfill_prices():
     except Exception as e:
         logger.error(f"Backfill {area}: {e}")
         return jsonify({'error': str(e)}), 500
+
+
+# ── API: Spotpris CSV-export ─────────────────────────────────────────────────
+
+@app.route('/api/prices/export', methods=['GET'])
+def export_prices_csv():
+    """Exportera historiska spotpriser från InfluxDB som CSV."""
+    area = request.args.get('area', 'SE3')
+    start_date = request.args.get('start_date', '2022-01-01')
+    end_date = request.args.get('end_date', '2026-08-17')
+    bucket = request.args.get('bucket', 'mybucket')
+
+    if area not in ('SE1', 'SE2', 'SE3', 'SE4'):
+        return jsonify({"error": "Ogiltig zon"}), 400
+
+    flux_query = f'''
+    from(bucket: "{bucket}")
+      |> range(start: {start_date}T00:00:00+02:00, stop: {end_date}T23:59:59+01:00)
+      |> filter(fn: (r) => r._measurement == "spot_price")
+      |> filter(fn: (r) => r.area == "{area}")
+      |> filter(fn: (r) => r._field == "price_EUR_per_kWh" or r._field == "price_sek_kwh")
+      |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
+      |> sort(columns: ["_time"])
+    '''
+
+    try:
+        client = InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG)
+        query_api = client.query_api()
+        result = query_api.query(flux_query)
+
+        output = io.StringIO()
+        writer = csv.writer(output, delimiter=';')
+        writer.writerow(['timestamp', 'area', 'price_EUR_per_kWh', 'price_sek_kwh'])
+
+        row_count = 0
+        for table in result:
+            for record in table.records:
+                writer.writerow([
+                    record.get_time().astimezone(__import__('zoneinfo').ZoneInfo('Europe/Stockholm')).strftime('%Y-%m-%d %H:%M'),
+                    area,
+                    record.values.get('price_EUR_per_kWh', ''),
+                    record.values.get('price_sek_kwh', '')
+                ])
+                row_count += 1
+
+        if row_count == 0:
+            return jsonify({"error": f"Ingen data hittades för {area} {start_date} → {end_date}"}), 404
+
+        logger.info(f"CSV export: {area} {start_date}→{end_date}, {row_count} rader")
+
+        csv_data = output.getvalue()
+        filename = f'spotpriser_{area}_{start_date}_{end_date}.csv'
+        return Response(
+            csv_data,
+            mimetype='text/csv',
+            headers={'Content-Disposition': f'attachment; filename={filename}'}
+        )
+    except Exception as e:
+        logger.error(f"CSV export error: {e}")
+        return jsonify({"error": str(e)}), 500
 
 
 # ── API: Export ──────────────────────────────────────────────────────────────

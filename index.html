@@ -700,6 +700,39 @@
         <div id="backfill-progress" style="margin-top:0.5rem;color:var(--muted);font-size:0.85rem"></div>
       </div>
 
+      <!-- CSV EXPORT SPOTPRISER -->
+      <div class="card">
+        <div class="card-title">📥 Exportera spotpriser (CSV)</div>
+        <p style="color:var(--muted);margin-bottom:1rem;font-size:0.85rem">
+          Ladda ned historiska spotpriser från InfluxDB som CSV-fil (semikolon-separerad).
+        </p>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Elprisområde</label>
+            <select id="csv-export-area">
+              <option value="SE1">SE1</option>
+              <option value="SE2">SE2</option>
+              <option value="SE3" selected>SE3</option>
+              <option value="SE4">SE4</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>InfluxDB Bucket</label>
+            <input type="text" id="csv-export-bucket" value="mybucket">
+          </div>
+          <div class="form-group">
+            <label>Startdatum</label>
+            <input type="date" id="csv-export-start" value="2022-01-01">
+          </div>
+          <div class="form-group">
+            <label>Slutdatum</label>
+            <input type="date" id="csv-export-end" value="2026-08-17">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="exportSpotCSV()" id="csv-export-btn">📥 Ladda ned CSV</button>
+        <div id="csv-export-alert" style="margin-top:1rem"></div>
+      </div>
+
 <div class="card">
         <div class="card-title">⏱ Automatisk hämtning</div>
         <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
@@ -713,6 +746,41 @@
 # Forecast – var 15:e minut<br>
 */15 * * * * cd ~/Desktop/openstef-reference/openstef_example_tasks && MLFLOW_TRACKING_URI=http://localhost:8099 PYTHONIOENCODING=utf-8 venv/bin/python make_prediction.py >> /tmp/forecast.log 2>&1
         </div>
+      </div>
+
+      <!-- VÄDER-BACKFILL -->
+      <div class="card">
+        <div class="card-title">🌡 Backfill — Historisk väderdata</div>
+        <p style="color:var(--muted);margin-bottom:1rem;font-size:0.85rem">
+          Hämta historisk väderdata från Open-Meteo Archive API.
+          Parametrar: temperatur, vindhastighet, solinstrålning, molnighet.
+        </p>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Elprisområde / Ort</label>
+            <select id="weather-bf-area">
+              <option value="SE1">SE1 — Luleå (65.58, 22.15)</option>
+              <option value="SE2">SE2 — Sundsvall (62.39, 17.31)</option>
+              <option value="SE3" selected>SE3 — Karlstad (59.41, 13.48)</option>
+              <option value="SE4">SE4 — Malmö (55.60, 13.00)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>InfluxDB Bucket</label>
+            <input type="text" id="weather-bf-bucket" value="mybucket">
+          </div>
+          <div class="form-group">
+            <label>Startdatum</label>
+            <input type="date" id="weather-bf-start" value="2022-01-01">
+          </div>
+          <div class="form-group">
+            <label>Slutdatum</label>
+            <input type="date" id="weather-bf-end" value="2026-08-21">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="runWeatherBackfill()" id="weather-bf-btn">🌡 Starta väder-backfill</button>
+        <div id="weather-bf-alert" style="margin-top:1rem"></div>
+        <div id="weather-bf-progress" style="margin-top:0.5rem;color:var(--muted);font-size:0.85rem"></div>
       </div>
     </div>
 
@@ -1214,6 +1282,92 @@ async function fetchPrices() {
   } catch(e) { log('✗ Nordpool-fel: ' + e.message, 'err'); }
 }
 
+
+// ── Väder-backfill ────────────────────────────────────────────────────────────
+async function runWeatherBackfill() {
+  const btn = document.getElementById('weather-bf-btn');
+  const area = document.getElementById('weather-bf-area').value;
+  const startDate = document.getElementById('weather-bf-start').value;
+  const endDate = document.getElementById('weather-bf-end').value;
+  const bucket = document.getElementById('weather-bf-bucket').value;
+
+  if (!startDate || !endDate) {
+    showAlert('weather-bf-alert', '✗ Ange start- och slutdatum', 'error');
+    return;
+  }
+
+  const days = Math.ceil((new Date(endDate) - new Date(startDate)) / 86400000);
+  const est = Math.ceil(days / 365 * 2);  // ~2 sek per chunk (365 dagar)
+  document.getElementById('weather-bf-progress').textContent =
+    `Hämtar väderdata ${area} ${startDate} → ${endDate} (~${days} dagar, ~${est} sek)...`;
+  btn.textContent = '⏳ Hämtar...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/weather/backfill', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({area, start_date: startDate, end_date: endDate, bucket})
+    });
+    const data = await res.json();
+    btn.textContent = '🌡 Starta väder-backfill';
+    btn.disabled = false;
+
+    if (!res.ok) {
+      showAlert('weather-bf-alert', '✗ ' + data.error, 'error');
+      document.getElementById('weather-bf-progress').textContent = '';
+    } else {
+      showAlert('weather-bf-alert',
+        `✓ ${data.area}/${data.location}: ${data.total_points} datapunkter skrivna`, 'success');
+      document.getElementById('weather-bf-progress').textContent =
+        `Klart: ${data.area} (${data.location}) ${startDate} → ${endDate}, ${data.total_points} punkter, ${data.chunks_ok} chunks OK, ${data.chunks_failed} misslyckade`;
+    }
+  } catch(e) {
+    btn.textContent = '🌡 Starta väder-backfill';
+    btn.disabled = false;
+    showAlert('weather-bf-alert', '✗ ' + e.message, 'error');
+    document.getElementById('weather-bf-progress').textContent = '';
+  }
+}
+
+  // ── CSV Export Spotpriser ─────────────────────────────────────────────────────
+  function exportSpotCSV() {
+    const area = document.getElementById('csv-export-area').value;
+    const start = document.getElementById('csv-export-start').value;
+    const end = document.getElementById('csv-export-end').value;
+    const bucket = document.getElementById('csv-export-bucket').value;
+    if (!start || !end) {
+      showAlert('csv-export-alert', '✗ Ange start- och slutdatum', 'error');
+      return;
+    }
+    const url = `/api/prices/export?area=${area}&start_date=${start}&end_date=${end}&bucket=${bucket}`;
+    // Testa först att data finns
+    const btn = document.getElementById('csv-export-btn');
+    btn.textContent = '⏳ Hämtar...';
+    btn.disabled = true;
+    fetch(url)
+      .then(res => {
+        btn.textContent = '📥 Ladda ned CSV';
+        btn.disabled = false;
+        if (!res.ok) {
+          return res.json().then(d => { throw new Error(d.error || 'Okänt fel'); });
+        }
+        // Trigga nedladdning
+        return res.blob().then(blob => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `spotpriser_${area}_${start}_${end}.csv`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+          showAlert('csv-export-alert', `✓ ${area} ${start} → ${end} nedladdad`, 'success');
+        });
+      })
+      .catch(e => {
+        btn.textContent = '📥 Ladda ned CSV';
+        btn.disabled = false;
+        showAlert('csv-export-alert', '✗ ' + e.message, 'error');
+      });
+  }
 
 // ── Backfill ────────────────────────────────────────────────────────────────
 async function runBackfill() {
