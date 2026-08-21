@@ -52,6 +52,10 @@ services:
       - MLFLOW_TRACKING_URI=http://mlflow:8099
     volumes:
       - /home/cb/openstef-reference/nginx/volumes/data:/app/nginx/volumes/data
+      - /home/cb/logs:/app/logs:ro
+      - /home/cb/openstef-manager-custom/app.py:/app/app.py
+      - /home/cb/openstef-manager-custom/index.html:/app/index.html
+      - /home/cb/openstef-manager-custom/openstef_se_patch.py:/app/openstef_se_patch.py
     networks:
       - cb-shared
   wordpress-db:
