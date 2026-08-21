@@ -398,6 +398,7 @@
     <div class="tab" onclick="switchTab('weather')">🌤 Väder & Priser</div>
     <div class="tab" onclick="switchTab('realtime')">🔄 Uppdatera utfall</div>
     <div class="tab" onclick="switchTab('export')">📥 Exportera prognos</div>
+    <div class="tab" onclick="switchTab('logs')">?? Loggar</div>
   </nav>
 
   <main>
@@ -424,7 +425,7 @@
           <div class="card-title">⚡ Snabbåtgärder</div>
           <div style="display:flex;flex-direction:column;gap:0.75rem">
             <button class="btn btn-primary" onclick="fetchWeather()">
-              🌤 Hämta väderprognos nu
+              🌤 Hämta SMHI-prognos nu
             </button>
             <button class="btn btn-green" onclick="fetchHAPricesQuick()">
               💰 Hämta Nordpool-priser nu
@@ -462,10 +463,10 @@
         <div class="table-wrap">
           <table id="overview-jobs-table">
             <thead><tr>
-              <th>ID</th><th>Namn</th><th>Typ</th><th>Modell</th><th>Zon</th><th>Horisont</th><th>Upplösning</th><th>Lat</th><th>Lon</th>
+              <th>ID</th><th>Namn</th><th>Typ</th><th>Modell</th><th>Horisont</th><th>Upplösning</th><th>Lat</th><th>Lon</th>
             </tr></thead>
             <tbody id="overview-jobs-body">
-              <tr><td colspan="8" style="color:var(--muted);text-align:center">Laddar...</td></tr>
+              <tr><td colspan="7" style="color:var(--muted);text-align:center">Laddar...</td></tr>
             </tbody>
           </table>
         </div>
@@ -526,15 +527,6 @@
                   <option value="arima">arima</option>
                 </select>
               </div>
-              <div class="form-group">
-                <label>Elprisområde</label>
-                <select id="new-zone">
-                  <option value="SE1">SE1 � Norra Sverige</option>
-                  <option value="SE2">SE2 � Norra mellansverige</option>
-                  <option value="SE3" selected>SE3 � Mellansverige</option>
-                  <option value="SE4">SE4 � Södra Sverige</option>
-                </select>
-              </div>
           </div>
         </div>
         <button class="btn btn-primary" onclick="createJob()">➕ Skapa prediction job</button>
@@ -550,7 +542,7 @@
               <th>Horisont</th><th>Upplösning</th><th>Lat</th><th>Lon</th><th>Åtgärd</th>
             </tr></thead>
             <tbody id="jobs-table-body">
-              <tr><td colspan="10" style="color:var(--muted);text-align:center">Laddar...</td></tr>
+              <tr><td colspan="9" style="color:var(--muted);text-align:center">Laddar...</td></tr>
             </tbody>
           </table>
         </div>
@@ -637,7 +629,8 @@
 
     <!-- WEATHER & PRICES -->
     <div class="panel" id="panel-weather">
-      <div class="card">
+      <div class="grid-2">
+        <div class="card">
           <div class="card-title">🌤 Open-Meteo Väderprognoser</div>
           <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
             Hämtar 10-dygnsprognos från Open-Meteo (gratis, ingen API-nyckel) och skriver till InfluxDB.
@@ -656,84 +649,43 @@
             <input type="text" id="w-bucket" value="realised/autogen">
           </div>
           <button class="btn btn-primary" onclick="fetchWeatherManual()">
-            🌤 Hämta väderprognos
+            🌤 Hämta SMHI-prognos
           </button>
           <span id="weather-spinner" class="spinner hidden" style="margin-left:0.75rem"></span>
           <div id="weather-alert" style="margin-top:1rem"></div>
         </div>
 
-        
-        </div>
-      </div>
-
-            <div class="card" style="margin-top:1.5rem">
-        <div class="card-title">📅 Backfill — Historiska spotpriser</div>
-        <p style="color:var(--muted);margin-bottom:1rem;font-size:0.85rem">
-          Hämta historiska spotpriser från elprisetjustnu.se (data finns från 2022).
-          Före okt 2025: timpriser, efter: 15-min priser.
-        </p>
-        <div class="grid-2">
+        <div class="card">
+          <div class="card-title">🏠 Home Assistant – Nordpool priser</div>
+          <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
+            Hämtar aktuella och morgondagens spotpriser direkt från din Home Assistant Nordpool-integration.
+          </p>
           <div class="form-group">
-            <label>Elprisområde</label>
-            <select id="backfill-area">
-              <option value="SE1">SE1</option>
-              <option value="SE2">SE2</option>
-              <option value="SE3" selected>SE3</option>
-              <option value="SE4">SE4</option>
-            </select>
+            <label>Home Assistant URL</label>
+            <input type="text" id="ha-url" value="https://epsr306retsny1k1kfztsg3aj0gjkhbh.ui.nabu.casa">
+          </div>
+          <div class="form-group">
+            <label>Long-Lived Access Token</label>
+            <input type="password" id="ha-token" placeholder="eyJhbGci...">
+          </div>
+          <div class="form-group">
+            <label>Entitet</label>
+            <input type="text" id="ha-entity" value="sensor.nordpool_kwh_se3_sek_2_00_0">
           </div>
           <div class="form-group">
             <label>InfluxDB Bucket</label>
-            <input type="text" id="backfill-bucket" value="mybucket">
+            <input type="text" id="ha-bucket" value="realised/autogen">
           </div>
-          <div class="form-group">
-            <label>Startdatum</label>
-            <input type="date" id="backfill-start" value="2022-01-01">
-          </div>
-          <div class="form-group">
-            <label>Slutdatum</label>
-            <input type="date" id="backfill-end" value="2026-08-17">
-          </div>
+          <button class="btn btn-green" onclick="fetchHAPrices()">
+            🏠 Hämta priser från HA
+          </button>
+          <span id="ha-spinner" class="spinner hidden" style="margin-left:0.75rem"></span>
+          <div id="ha-alert" style="margin-top:1rem"></div>
         </div>
-        <button class="btn btn-primary" onclick="runBackfill()" id="backfill-btn">🔄 Starta backfill</button>
-        <div id="backfill-alert" style="margin-top:1rem"></div>
-        <div id="backfill-progress" style="margin-top:0.5rem;color:var(--muted);font-size:0.85rem"></div>
+        </div>
       </div>
 
-      <!-- CSV EXPORT SPOTPRISER -->
       <div class="card">
-        <div class="card-title">📥 Exportera spotpriser (CSV)</div>
-        <p style="color:var(--muted);margin-bottom:1rem;font-size:0.85rem">
-          Ladda ned historiska spotpriser från InfluxDB som CSV-fil (semikolon-separerad).
-        </p>
-        <div class="grid-2">
-          <div class="form-group">
-            <label>Elprisområde</label>
-            <select id="csv-export-area">
-              <option value="SE1">SE1</option>
-              <option value="SE2">SE2</option>
-              <option value="SE3" selected>SE3</option>
-              <option value="SE4">SE4</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>InfluxDB Bucket</label>
-            <input type="text" id="csv-export-bucket" value="mybucket">
-          </div>
-          <div class="form-group">
-            <label>Startdatum</label>
-            <input type="date" id="csv-export-start" value="2022-01-01">
-          </div>
-          <div class="form-group">
-            <label>Slutdatum</label>
-            <input type="date" id="csv-export-end" value="2026-08-17">
-          </div>
-        </div>
-        <button class="btn btn-primary" onclick="exportSpotCSV()" id="csv-export-btn">📥 Ladda ned CSV</button>
-        <div id="csv-export-alert" style="margin-top:1rem"></div>
-      </div>
-
-<div class="card">
         <div class="card-title">⏱ Automatisk hämtning</div>
         <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
           Lägg till dessa rader i crontab (<code>crontab -e</code>) för automatisk hämtning:
@@ -746,41 +698,6 @@
 # Forecast – var 15:e minut<br>
 */15 * * * * cd ~/Desktop/openstef-reference/openstef_example_tasks && MLFLOW_TRACKING_URI=http://localhost:8099 PYTHONIOENCODING=utf-8 venv/bin/python make_prediction.py >> /tmp/forecast.log 2>&1
         </div>
-      </div>
-
-      <!-- VÄDER-BACKFILL -->
-      <div class="card">
-        <div class="card-title">🌡 Backfill — Historisk väderdata</div>
-        <p style="color:var(--muted);margin-bottom:1rem;font-size:0.85rem">
-          Hämta historisk väderdata från Open-Meteo Archive API.
-          Parametrar: temperatur, vindhastighet, solinstrålning, molnighet.
-        </p>
-        <div class="grid-2">
-          <div class="form-group">
-            <label>Elprisområde / Ort</label>
-            <select id="weather-bf-area">
-              <option value="SE1">SE1 — Luleå (65.58, 22.15)</option>
-              <option value="SE2">SE2 — Sundsvall (62.39, 17.31)</option>
-              <option value="SE3" selected>SE3 — Karlstad (59.41, 13.48)</option>
-              <option value="SE4">SE4 — Malmö (55.60, 13.00)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>InfluxDB Bucket</label>
-            <input type="text" id="weather-bf-bucket" value="mybucket">
-          </div>
-          <div class="form-group">
-            <label>Startdatum</label>
-            <input type="date" id="weather-bf-start" value="2022-01-01">
-          </div>
-          <div class="form-group">
-            <label>Slutdatum</label>
-            <input type="date" id="weather-bf-end" value="2026-08-21">
-          </div>
-        </div>
-        <button class="btn btn-primary" onclick="runWeatherBackfill()" id="weather-bf-btn">🌡 Starta väder-backfill</button>
-        <div id="weather-bf-alert" style="margin-top:1rem"></div>
-        <div id="weather-bf-progress" style="margin-top:0.5rem;color:var(--muted);font-size:0.85rem"></div>
       </div>
     </div>
 
@@ -916,14 +833,62 @@
       </div>
     </div>
 
+    <!-- LOGGAR -->
+    <div class="panel" id="panel-logs">
+      <div class="card">
+        <div class="card-title">📋 Systemloggar</div>
+        <button class="btn btn-primary" onclick="loadLogStatus()" style="margin-bottom:1rem">🔄 Uppdatera</button>
+        <div id="log-status-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">📜 Loggvisare</div>
+        <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:1rem">
+          <select id="log-select" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);padding:0.5rem;border-radius:6px;font-family:var(--font-mono)">
+            <option value="forecast">Prognos</option>
+            <option value="train">Träning</option>
+            <option value="openstef_to_vtn">STEF→VTN</option>
+            <option value="weather">Väder</option>
+          </select>
+          <select id="log-lines" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);padding:0.5rem;border-radius:6px;font-family:var(--font-mono)">
+            <option value="20">20</option><option value="50" selected>50</option><option value="100">100</option>
+          </select>
+          <button class="btn btn-green" onclick="loadLogTail()">Visa</button>
+        </div>
+        <pre id="log-output" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:1rem;font-size:0.72rem;max-height:500px;overflow-y:auto;white-space:pre-wrap;color:var(--muted)">Klicka Visa...</pre>
+      </div>
+    </div>
   </main>
+    <!-- LOGGAR -->
+    <div class="panel" id="panel-logs">
+      <div class="card">
+        <div class="card-title">Systemloggar</div>
+        <button class="btn btn-primary" onclick="loadLogStatus()" style="margin-bottom:1rem">Uppdatera status</button>
+        <div id="log-status-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Loggvisare</div>
+        <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:1rem">
+          <select id="log-select" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);padding:0.5rem;border-radius:6px;font-family:var(--font-mono)">
+            <option value="forecast">Prognos</option>
+            <option value="train">Training</option>
+            <option value="openstef_to_vtn">STEF-VTN</option>
+            <option value="weather">Vader</option>
+          </select>
+          <select id="log-lines" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);padding:0.5rem;border-radius:6px;font-family:var(--font-mono)">
+            <option value="20">20</option><option value="50" selected>50</option><option value="100">100</option>
+          </select>
+          <button class="btn btn-green" onclick="loadLogTail()">Visa</button>
+        </div>
+        <pre id="log-output" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:1rem;font-size:0.72rem;max-height:500px;overflow-y:auto;white-space:pre-wrap;color:var(--muted)">Klicka Visa...</pre>
+      </div>
+    </div>
 </div>
 
 <script>
 // ── Tab switching ─────────────────────────────────────────────────────────────
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach((t,i) => {
-    const panels = ['overview','stations','upload','weather','realtime','export'];
+    const panels = ['overview','stations','upload','weather','realtime','export','logs'];
     t.classList.toggle('active', panels[i] === name);
   });
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -932,6 +897,8 @@ function switchTab(name) {
   if (name === 'stations') loadJobs();
   if (name === 'realtime') loadJobsForSelect();
   if (name === 'upload') loadJobsDropdown();
+  if (name === 'logs') loadLogStatus();
+  if (name === 'logs') loadLogStatus();
   if (name === 'export') loadExportPids();
 }
 
@@ -956,8 +923,6 @@ async function loadStatus() {
     setDot('dot-mysql', data.mysql?.ok);
     setDot('dot-influx', data.influxdb?.ok);
     setDot('dot-smhi', data.smhi?.ok);
-    if (document.getElementById('dot-sepatch')) setDot('dot-sepatch', data.se_patch?.ok);
-    if (document.getElementById('dot-sepatch')) setDot('dot-sepatch', data.se_patch?.ok);
 
     document.getElementById('stat-mysql').textContent = data.mysql?.ok ? '✓' : '✗';
     document.getElementById('stat-influx').textContent = data.influxdb?.ok ? '✓' : '✗';
@@ -975,14 +940,13 @@ async function loadOverviewJobs() {
     const res = await fetch('/api/jobs');
     const jobs = await res.json();
     const tbody = document.getElementById('overview-jobs-body');
-    if (!jobs.length) { tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center">Inga jobs hittades</td></tr>'; return; }
+    if (!jobs.length) { tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center">Inga jobs hittades</td></tr>'; return; }
     tbody.innerHTML = jobs.map(j => `
       <tr>
         <td><span class="badge badge-blue">${j.id}</span></td>
         <td>${j.name}</td>
         <td><span class="badge badge-purple">${j.forecast_type}</span></td>
         <td><span class="badge badge-green">${j.model || "xgb"}</span></td>
-        <td><span class="badge badge-blue">${j.electricity_bidding_zone || "SE3"}</span></td>
         <td>${j.horizon_minutes} min</td>
         <td>${j.resolution_minutes} min</td>
         <td>${j.lat ?? "—"}</td>
@@ -996,14 +960,13 @@ async function loadJobs() {
     const res = await fetch('/api/jobs');
     const jobs = await res.json();
     const tbody = document.getElementById('jobs-table-body');
-    if (!jobs.length) { tbody.innerHTML = '<tr><td colspan="10" style="color:var(--muted);text-align:center">Inga jobs hittades</td></tr>'; return; }
+    if (!jobs.length) { tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);text-align:center">Inga jobs hittades</td></tr>'; return; }
     tbody.innerHTML = jobs.map(j => `
       <tr>
         <td><span class="badge badge-blue">${j.id}</span></td>
         <td>${j.name}</td>
         <td><span class="badge badge-purple">${j.forecast_type}</span></td>
                 <td><span class="badge badge-green">${j.model || "xgb"}</span></td>
-        <td><span class="badge badge-blue">${j.electricity_bidding_zone || "SE3"}</span></td>
         <td>${j.horizon_minutes} min</td>
         <td>${j.resolution_minutes} min</td>
         <td>${j.lat ?? "—"}</td>
@@ -1011,7 +974,7 @@ async function loadJobs() {
         <td><button class="btn btn-secondary" onclick="editJob(${j.id})" style="margin-right:4px">✏️</button><button class="btn btn-danger" onclick="deleteJob(${j.id})">🗑</button></td>
       </tr>`).join('');
   } catch(e) {
-    document.getElementById('jobs-table-body').innerHTML = '<tr><td colspan="10" style="color:var(--red)">Fel: ' + e.message + '</td></tr>';
+    document.getElementById('jobs-table-body').innerHTML = '<tr><td colspan="9" style="color:var(--red)">Fel: ' + e.message + '</td></tr>';
   }
 }
 
@@ -1034,7 +997,6 @@ async function createJob() {
     horizon_minutes: document.getElementById('new-horizon').value,
     resolution_minutes: document.getElementById('new-resolution').value,
     model: document.getElementById('new-model').value,
-    bidding_zone: document.getElementById('new-zone') ? document.getElementById('new-zone').value : 'SE3',
   };
   if (!data.name) { showAlert('station-alert', 'Ange ett namn', 'error'); return; }
   if (!data.sid) data.sid = data.name.toLowerCase().replace(/\s+/g, '_');
@@ -1120,6 +1082,7 @@ async function ingestCSV() {
   }
 }
 async function loadJobsDropdown() {
+  if (name === 'logs') loadLogStatus();
   const res = await fetch('/api/jobs');
   const jobs = await res.json();
   const sel = document.getElementById('upload-job-select');
@@ -1133,6 +1096,7 @@ async function loadJobsDropdown() {
   });
 }
 document.addEventListener('DOMContentLoaded', loadJobsDropdown);
+  if (name === 'logs') loadLogStatus();
 
 async function onJobSelectChange(sel) {
   const pid = sel.value;
@@ -1141,7 +1105,7 @@ async function onJobSelectChange(sel) {
   const jobs = await res.json();
   const job = jobs.find(j => String(j.id) === String(pid));
   if (job && job.name) {
-    document.getElementById('upload-system-tag').value = job.sid || job.system_tag || job.name + '_uttag_System_1';
+    document.getElementById('upload-system-tag').value = job.name + '_uttag_System_1';
   }
 }
 
@@ -1282,145 +1246,6 @@ async function fetchPrices() {
   } catch(e) { log('✗ Nordpool-fel: ' + e.message, 'err'); }
 }
 
-
-// ── Väder-backfill ────────────────────────────────────────────────────────────
-async function runWeatherBackfill() {
-  const btn = document.getElementById('weather-bf-btn');
-  const area = document.getElementById('weather-bf-area').value;
-  const startDate = document.getElementById('weather-bf-start').value;
-  const endDate = document.getElementById('weather-bf-end').value;
-  const bucket = document.getElementById('weather-bf-bucket').value;
-
-  if (!startDate || !endDate) {
-    showAlert('weather-bf-alert', '✗ Ange start- och slutdatum', 'error');
-    return;
-  }
-
-  const days = Math.ceil((new Date(endDate) - new Date(startDate)) / 86400000);
-  const est = Math.ceil(days / 365 * 2);  // ~2 sek per chunk (365 dagar)
-  document.getElementById('weather-bf-progress').textContent =
-    `Hämtar väderdata ${area} ${startDate} → ${endDate} (~${days} dagar, ~${est} sek)...`;
-  btn.textContent = '⏳ Hämtar...';
-  btn.disabled = true;
-
-  try {
-    const res = await fetch('/api/weather/backfill', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({area, start_date: startDate, end_date: endDate, bucket})
-    });
-    const data = await res.json();
-    btn.textContent = '🌡 Starta väder-backfill';
-    btn.disabled = false;
-
-    if (!res.ok) {
-      showAlert('weather-bf-alert', '✗ ' + data.error, 'error');
-      document.getElementById('weather-bf-progress').textContent = '';
-    } else {
-      showAlert('weather-bf-alert',
-        `✓ ${data.area}/${data.location}: ${data.total_points} datapunkter skrivna`, 'success');
-      document.getElementById('weather-bf-progress').textContent =
-        `Klart: ${data.area} (${data.location}) ${startDate} → ${endDate}, ${data.total_points} punkter, ${data.chunks_ok} chunks OK, ${data.chunks_failed} misslyckade`;
-    }
-  } catch(e) {
-    btn.textContent = '🌡 Starta väder-backfill';
-    btn.disabled = false;
-    showAlert('weather-bf-alert', '✗ ' + e.message, 'error');
-    document.getElementById('weather-bf-progress').textContent = '';
-  }
-}
-
-  // ── CSV Export Spotpriser ─────────────────────────────────────────────────────
-  function exportSpotCSV() {
-    const area = document.getElementById('csv-export-area').value;
-    const start = document.getElementById('csv-export-start').value;
-    const end = document.getElementById('csv-export-end').value;
-    const bucket = document.getElementById('csv-export-bucket').value;
-    if (!start || !end) {
-      showAlert('csv-export-alert', '✗ Ange start- och slutdatum', 'error');
-      return;
-    }
-    const url = `/api/prices/export?area=${area}&start_date=${start}&end_date=${end}&bucket=${bucket}`;
-    // Testa först att data finns
-    const btn = document.getElementById('csv-export-btn');
-    btn.textContent = '⏳ Hämtar...';
-    btn.disabled = true;
-    fetch(url)
-      .then(res => {
-        btn.textContent = '📥 Ladda ned CSV';
-        btn.disabled = false;
-        if (!res.ok) {
-          return res.json().then(d => { throw new Error(d.error || 'Okänt fel'); });
-        }
-        // Trigga nedladdning
-        return res.blob().then(blob => {
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `spotpriser_${area}_${start}_${end}.csv`;
-          a.click();
-          URL.revokeObjectURL(a.href);
-          showAlert('csv-export-alert', `✓ ${area} ${start} → ${end} nedladdad`, 'success');
-        });
-      })
-      .catch(e => {
-        btn.textContent = '📥 Ladda ned CSV';
-        btn.disabled = false;
-        showAlert('csv-export-alert', '✗ ' + e.message, 'error');
-      });
-  }
-
-// ── Backfill ────────────────────────────────────────────────────────────────
-async function runBackfill() {
-  const btn = document.getElementById('backfill-btn');
-  const spinner = document.getElementById('backfill-spinner');
-  const area = document.getElementById('backfill-area').value;
-  const startDate = document.getElementById('backfill-start').value;
-  const endDate = document.getElementById('backfill-end').value;
-  const bucket = document.getElementById('backfill-bucket').value;
-
-  if (!startDate || !endDate) {
-    showAlert('backfill-alert', '\u2717 Ange start- och slutdatum', 'error');
-    return;
-  }
-
-  const days = Math.ceil((new Date(endDate) - new Date(startDate)) / 86400000) + 1;
-  const est = Math.ceil(days * 0.5 / 60);
-  if (!confirm(`Hämta ${days} dagar med priser för ${area}?\nUppskattad tid: ~${est} min.\nFortsätt?`)) return;
-
-  btn.disabled = true;
-  btn.textContent = '\u23f3 Hämtar...';
-  spinner.classList.remove('hidden');
-  document.getElementById('backfill-progress').textContent = `Hämtar ${area} ${startDate} → ${endDate} (~${days} dagar, ~${est} min)...`;
-
-  try {
-    const res = await fetch('/api/prices/backfill', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ area, start_date: startDate, end_date: endDate, bucket })
-    });
-    const data = await res.json();
-    spinner.classList.add('hidden');
-    btn.disabled = false;
-    btn.textContent = '\U0001f504 Starta backfill';
-
-    if (data.error) {
-      showAlert('backfill-alert', '\u2717 ' + data.error, 'error');
-      document.getElementById('backfill-progress').textContent = '';
-    } else {
-      showAlert('backfill-alert',
-        `\u2713 Klart! ${data.total_points} prispunkter hämtade (${data.days_ok} dagar OK, ${data.days_failed} missade)`, 'success');
-      document.getElementById('backfill-progress').textContent =
-        `Senaste backfill: ${area} ${startDate} → ${endDate}, ${data.total_points} punkter`;
-      log(`Backfill klart: ${area} ${data.total_points} punkter (${data.days_ok}d OK, ${data.days_failed}d miss)`, 'info');
-    }
-  } catch(e) {
-    spinner.classList.add('hidden');
-    btn.disabled = false;
-    btn.textContent = '\U0001f504 Starta backfill';
-    showAlert('backfill-alert', '\u2717 ' + e.message, 'error');
-    document.getElementById('backfill-progress').textContent = '';
-  }
-}
 // ── Utils ─────────────────────────────────────────────────────────────────────
 function showAlert(id, msg, type) {
   document.getElementById(id).innerHTML = `<div class="alert alert-${type === 'error' ? 'error' : type === 'success' ? 'success' : 'info'}">${msg}</div>`;
@@ -1525,7 +1350,92 @@ function exportForecast() {
 // Init
 loadStatus();
 loadOverviewJobs();
+
+async function loadLogStatus() {
+  const grid = document.getElementById('log-status-grid');
+  grid.innerHTML = '<div style="color:var(--muted)">Laddar...</div>';
+  try {
+    const r = await fetch('/api/logs/status');
+    const data = await r.json();
+    const labels = {forecast:'Prognos',train:'Tr\u00e4ning',openstef_to_vtn:'STEF\u2192VTN',weather:'V\u00e4der'};
+    let h = '';
+    for (const [key, info] of Object.entries(data)) {
+      const c = info.ok ? 'var(--green)' : 'var(--red)';
+      h += '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1rem;border-left:3px solid '+c+'">';
+      h += '<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem"><span style="color:'+c+';font-size:1.2rem">\u25cf</span>';
+      h += '<span style="font-family:var(--font-display);font-weight:700">'+(labels[key]||key)+'</span>';
+      h += '<span style="margin-left:auto;font-size:0.7rem;color:'+c+'">'+(info.ok?'OK':'FEL')+'</span></div>';
+      h += '<div style="font-size:0.68rem;color:var(--muted);line-height:1.8">';
+      h += '<div><b style="color:var(--text)">OK:</b> '+(info.last_success||'\u2014').substring(0,80)+'</div>';
+      h += '<div><b style="color:'+(info.last_error?'var(--red)':'var(--text)')+'">Fel:</b> '+(info.last_error||'\u2014').substring(0,80)+'</div>';
+      h += '<div><b style="color:var(--text)">Sist:</b> '+(info.last_line||'\u2014').substring(0,80)+'</div>';
+      h += '</div></div>';
+    }
+    grid.innerHTML = h;
+  } catch(e) { grid.innerHTML = '<div class="alert alert-error">'+e+'</div>'; }
+}
+async function loadLogTail() {
+  const out = document.getElementById('log-output');
+  out.textContent = 'Laddar...';
+  try {
+    const r = await fetch('/api/logs/'+document.getElementById('log-select').value+'?lines='+document.getElementById('log-lines').value);
+    const data = await r.json();
+    if (data.error) { out.textContent = data.error; return; }
+    out.innerHTML = data.lines.map(l => {
+      let c='var(--muted)';const lo=l.toLowerCase();
+      if(lo.includes('error')||lo.includes('exception')||lo.includes('fel '))c='var(--red)';
+      else if(lo.includes('klar')||lo.includes('success'))c='var(--green)';
+      else if(lo.includes('warning'))c='var(--yellow)';
+      return '<span style="color:'+c+'">'+l.replace(/</g,'&lt;')+'</span>';
+    }).join('\n');
+  } catch(e) { out.textContent = ''+e; }
+}
 </script>
+
+async function loadLogStatus() {
+  var grid = document.getElementById('log-status-grid');
+  grid.innerHTML = 'Laddar...';
+  try {
+    var r = await fetch('/api/logs/status');
+    var data = await r.json();
+    var labels = {forecast:'Prognos',train:'Training',openstef_to_vtn:'STEF-VTN',weather:'Vader'};
+    var h = '';
+    for (var key in data) {
+      var info = data[key];
+      var c = info.ok ? 'var(--green)' : 'var(--red)';
+      var s = info.last_success ? info.last_success.substring(0,80) : '-';
+      var e = info.last_error ? info.last_error.substring(0,80) : '-';
+      var l = info.last_line ? info.last_line.substring(0,80) : '-';
+      h += '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1rem;border-left:3px solid '+c+'">';
+      h += '<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">';
+      h += '<span style="color:'+c+';font-size:1.2rem">&#9679;</span>';
+      h += '<b style="font-family:var(--font-display)">'+(labels[key]||key)+'</b>';
+      h += '<span style="margin-left:auto;font-size:0.7rem;color:'+c+'">'+(info.ok?'OK':'FEL')+'</span></div>';
+      h += '<div style="font-size:0.68rem;color:var(--muted);line-height:1.8">';
+      h += '<div><b style="color:var(--text)">OK:</b> '+s+'</div>';
+      h += '<div><b style="color:'+(info.last_error?'var(--red)':'var(--text)')+'">Fel:</b> '+e+'</div>';
+      h += '<div><b style="color:var(--text)">Sist:</b> '+l+'</div>';
+      h += '</div></div>';
+    }
+    grid.innerHTML = h;
+  } catch(ex) { grid.innerHTML = 'Fel: '+ex; }
+}
+async function loadLogTail() {
+  var out = document.getElementById('log-output');
+  out.textContent = 'Laddar...';
+  try {
+    var r = await fetch('/api/logs/'+document.getElementById('log-select').value+'?lines='+document.getElementById('log-lines').value);
+    var data = await r.json();
+    if (data.error) { out.textContent = data.error; return; }
+    out.innerHTML = data.lines.map(function(l) {
+      var c='color:var(--muted)';var lo=l.toLowerCase();
+      if(lo.indexOf('error')>=0||lo.indexOf('exception')>=0)c='color:var(--red)';
+      else if(lo.indexOf('klar')>=0||lo.indexOf('success')>=0)c='color:var(--green)';
+      else if(lo.indexOf('warning')>=0)c='color:var(--yellow)';
+      return '<span style="'+c+'">'+l.replace(/</g,'&lt;')+'</span>';
+    }).join('\n');
+  } catch(ex) { out.textContent = 'Fel: '+ex; }
+}
 
 <div id="edit-modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:9999;align-items:center;justify-content:center;">
   <div style="background:var(--card);border-radius:12px;padding:2rem;width:90%;max-width:500px;max-height:90vh;overflow-y:auto;">
@@ -1586,6 +1496,51 @@ async function saveJob() {
 }
 
 </script>
+
+async function loadLogStatus() {
+  var grid = document.getElementById('log-status-grid');
+  grid.innerHTML = 'Laddar...';
+  try {
+    var r = await fetch('/api/logs/status');
+    var data = await r.json();
+    var labels = {forecast:'Prognos',train:'Training',openstef_to_vtn:'STEF-VTN',weather:'Vader'};
+    var h = '';
+    for (var key in data) {
+      var info = data[key];
+      var c = info.ok ? 'var(--green)' : 'var(--red)';
+      var s = info.last_success ? info.last_success.substring(0,80) : '-';
+      var e = info.last_error ? info.last_error.substring(0,80) : '-';
+      var l = info.last_line ? info.last_line.substring(0,80) : '-';
+      h += '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1rem;border-left:3px solid '+c+'">';
+      h += '<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">';
+      h += '<span style="color:'+c+';font-size:1.2rem">&#9679;</span>';
+      h += '<b style="font-family:var(--font-display)">'+(labels[key]||key)+'</b>';
+      h += '<span style="margin-left:auto;font-size:0.7rem;color:'+c+'">'+(info.ok?'OK':'FEL')+'</span></div>';
+      h += '<div style="font-size:0.68rem;color:var(--muted);line-height:1.8">';
+      h += '<div><b style="color:var(--text)">OK:</b> '+s+'</div>';
+      h += '<div><b style="color:'+(info.last_error?'var(--red)':'var(--text)')+'">Fel:</b> '+e+'</div>';
+      h += '<div><b style="color:var(--text)">Sist:</b> '+l+'</div>';
+      h += '</div></div>';
+    }
+    grid.innerHTML = h;
+  } catch(ex) { grid.innerHTML = 'Fel: '+ex; }
+}
+async function loadLogTail() {
+  var out = document.getElementById('log-output');
+  out.textContent = 'Laddar...';
+  try {
+    var r = await fetch('/api/logs/'+document.getElementById('log-select').value+'?lines='+document.getElementById('log-lines').value);
+    var data = await r.json();
+    if (data.error) { out.textContent = data.error; return; }
+    out.innerHTML = data.lines.map(function(l) {
+      var c='color:var(--muted)';var lo=l.toLowerCase();
+      if(lo.indexOf('error')>=0||lo.indexOf('exception')>=0)c='color:var(--red)';
+      else if(lo.indexOf('klar')>=0||lo.indexOf('success')>=0)c='color:var(--green)';
+      else if(lo.indexOf('warning')>=0)c='color:var(--yellow)';
+      return '<span style="'+c+'">'+l.replace(/</g,'&lt;')+'</span>';
+    }).join('\n');
+  } catch(ex) { out.textContent = 'Fel: '+ex; }
+}
 </body>
 <script>
 async function runTraining() {
@@ -1610,5 +1565,50 @@ async function runForecast() {
   btn.disabled = false; btn.textContent = 'Kor prognos';
 }
 </script>
+
+async function loadLogStatus() {
+  var grid = document.getElementById('log-status-grid');
+  grid.innerHTML = 'Laddar...';
+  try {
+    var r = await fetch('/api/logs/status');
+    var data = await r.json();
+    var labels = {forecast:'Prognos',train:'Training',openstef_to_vtn:'STEF-VTN',weather:'Vader'};
+    var h = '';
+    for (var key in data) {
+      var info = data[key];
+      var c = info.ok ? 'var(--green)' : 'var(--red)';
+      var s = info.last_success ? info.last_success.substring(0,80) : '-';
+      var e = info.last_error ? info.last_error.substring(0,80) : '-';
+      var l = info.last_line ? info.last_line.substring(0,80) : '-';
+      h += '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1rem;border-left:3px solid '+c+'">';
+      h += '<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">';
+      h += '<span style="color:'+c+';font-size:1.2rem">&#9679;</span>';
+      h += '<b style="font-family:var(--font-display)">'+(labels[key]||key)+'</b>';
+      h += '<span style="margin-left:auto;font-size:0.7rem;color:'+c+'">'+(info.ok?'OK':'FEL')+'</span></div>';
+      h += '<div style="font-size:0.68rem;color:var(--muted);line-height:1.8">';
+      h += '<div><b style="color:var(--text)">OK:</b> '+s+'</div>';
+      h += '<div><b style="color:'+(info.last_error?'var(--red)':'var(--text)')+'">Fel:</b> '+e+'</div>';
+      h += '<div><b style="color:var(--text)">Sist:</b> '+l+'</div>';
+      h += '</div></div>';
+    }
+    grid.innerHTML = h;
+  } catch(ex) { grid.innerHTML = 'Fel: '+ex; }
+}
+async function loadLogTail() {
+  var out = document.getElementById('log-output');
+  out.textContent = 'Laddar...';
+  try {
+    var r = await fetch('/api/logs/'+document.getElementById('log-select').value+'?lines='+document.getElementById('log-lines').value);
+    var data = await r.json();
+    if (data.error) { out.textContent = data.error; return; }
+    out.innerHTML = data.lines.map(function(l) {
+      var c='color:var(--muted)';var lo=l.toLowerCase();
+      if(lo.indexOf('error')>=0||lo.indexOf('exception')>=0)c='color:var(--red)';
+      else if(lo.indexOf('klar')>=0||lo.indexOf('success')>=0)c='color:var(--green)';
+      else if(lo.indexOf('warning')>=0)c='color:var(--yellow)';
+      return '<span style="'+c+'">'+l.replace(/</g,'&lt;')+'</span>';
+    }).join('\n');
+  } catch(ex) { out.textContent = 'Fel: '+ex; }
+}
 </body>
 </html>
