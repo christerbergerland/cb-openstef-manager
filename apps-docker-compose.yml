@@ -1,0 +1,88 @@
+services:
+  openadr-manager:
+    build: ./openadr-manager
+    container_name: openadr-manager
+    volumes:
+      - /home/cb/openstef_to_vtn.py:/openstef_to_vtn.py
+      - /home/cb/openadr-manager-data:/app/data
+      - /home/cb/openadr-manager-data/custom/vtn.py:/app/api/routers/vtn.py
+      - /home/cb/openadr-manager-data/custom/ha.py:/app/api/routers/ha.py
+      - /home/cb/openadr-manager-data/custom/config.py:/app/api/config.py
+      - /home/cb/openadr-manager-data/custom/index.html:/app/static/index.html
+    restart: unless-stopped
+    ports:
+      - "5100:5100"
+    environment:
+      - VTN_URL=${VTN_URL}
+      - VTN_USER=${VTN_USER}
+      - VTN_PASS=${VTN_PASS}
+      - VTN_VEN_USER=${VTN_VEN_USER}
+      - VTN_VEN_PASS=${VTN_VEN_PASS}
+      - INFLUX_URL=${INFLUX_URL}
+      - INFLUX_TOKEN=${INFLUX_TOKEN}
+      - INFLUX_ORG=${INFLUX_ORG}
+      - INFLUX_BUCKET=${INFLUX_BUCKET}
+      - SYSTEM_TAG=${SYSTEM_TAG}
+      - HA_URL=${HA_URL}
+      - HA_TOKEN=${HA_TOKEN}
+      - DATABASE_URL=${DATABASE_URL}
+      - LOCAL_IP=${LOCAL_IP}
+      - TAILSCALE_IP=${TAILSCALE_IP}
+    networks:
+      - cb-shared
+  openstef-manager:
+    build: ./openstef-reference/openstef_example_tasks
+    container_name: openstef-manager
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - MYSQL_PORT=3307
+      - mysql_host=openstef-mysql
+      - sql_db_host=openstef-mysql
+      - sql_db_port=3306
+      - influxdb_host=http://openstef-reference-influxdb-1
+      - influxdb_port=8086
+      - api_url=http://openstef-nginx:80
+      - teams_alert_url=http://127.0.0.1:1
+      - teams_monitoring_url=http://127.0.0.1:1
+      - influxdb_token=${INFLUXDB_TOKEN}
+      - influx_organization=${INFLUX_ORG}
+      - paths_mlflow_tracking_uri=http://mlflow:8099
+      - MLFLOW_TRACKING_URI=http://mlflow:8099
+    volumes:
+      - /home/cb/openstef-reference/nginx/volumes/data:/app/nginx/volumes/data
+    networks:
+      - cb-shared
+  wordpress-db:
+    image: mysql:8.3
+    container_name: wordpress-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: ${WP_DB_USER}
+      MYSQL_PASSWORD: ${WP_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${WP_DB_ROOT_PASSWORD}
+    volumes:
+      - wordpress-db-data:/var/lib/mysql
+  wordpress:
+    image: wordpress:php8.2-apache
+    container_name: wordpress
+    restart: unless-stopped
+    ports:
+      - "8181:80"
+    environment:
+      WORDPRESS_DB_HOST: wordpress-db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: ${WP_DB_USER}
+      WORDPRESS_DB_PASSWORD: ${WP_DB_PASSWORD}
+    volumes:
+      - ./wordpress-files:/var/www/html
+    depends_on:
+      - wordpress-db
+networks:
+  cb-shared:
+    external: true
+    name: cb-shared
+volumes:
+  wordpress-db-data:
