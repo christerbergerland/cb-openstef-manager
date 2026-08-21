@@ -16,5 +16,5 @@
 10 */6 * * * curl -s -X POST http://localhost:5000/api/weather/fetch -H "Content-Type: application/json" -d '{"lat":59.41,"lon":13.48,"area":"SE3","location":"Karlstad"}' >> /tmp/vader.log 2>&1
 15 */6 * * * curl -s -X POST http://localhost:5000/api/weather/fetch -H "Content-Type: application/json" -d '{"lat":55.60,"lon":13.00,"area":"SE4","location":"Malmö"}' >> /tmp/vader.log 2>&1
 15 * * * * tail -1 /home/cb/logs/forecast_465.log | grep -q "Prognos klar" || echo "$(date) PROGNOS MISSLYCKADES" >> /home/cb/logs/alarm.log
-0 3 * * * docker exec -e MLFLOW_TRACKING_URI=http://mlflow:8099 openstef-manager bash -c "echo [\$(date +\%Y-\%m-\%d\\ \%H:\%M:\%S)] && python3 /app/train_model.py" >> /home/cb/logs/train_465.log 2>&1
-5 * * * * docker exec -e MLFLOW_TRACKING_URI=http://mlflow:8099 openstef-manager bash -c "echo [\$(date +\%Y-\%m-\%d\\ \%H:\%M:\%S)] && python3 /app/make_prediction.py" >> /home/cb/logs/forecast_465.log 2>&1
+0 3 * * * docker exec -e MLFLOW_TRACKING_URI=http://mlflow:8099 openstef-manager python3 /app/train_model.py 2>&1 | awk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}' >> /home/cb/logs/train_465.log
+5 * * * * docker exec -e MLFLOW_TRACKING_URI=http://mlflow:8099 openstef-manager python3 /app/make_prediction.py 2>&1 | awk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}' >> /home/cb/logs/forecast_465.log
