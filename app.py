@@ -1039,6 +1039,132 @@ def logs_tail(name):
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+
+
+# ── API: Station Setup Orchestrator ──────────────────────────────────────────
+
+@app.route('/api/station/setup', methods=['POST'])
+def station_setup():
+    """Kör hela kedjan för en ny station:
+    1. Verifiera att prediction job finns
+    2. Hämta historisk väderdata (Open-Meteo Archive)
+    3. Hämta historiska spotpriser (elprisetjustnu.se)
+    4. Starta träning
+    """
+    data = request.json
+    pid = data.get('pid')
+    if not pid:
+        return jsonify({'error': 'pid krävs'}), 400
+
+    lat = float(data.get('lat', DEFAULT_LAT))
+    lon = float(data.get('lon', DEFAULT_LON))
+    bidding_zone = data.get('electricity_bidding_zone', 'SE3')
+    weather_vars = data.get('weather_variables',
+        'temperature_2m,windspeed_10m,cloudcover,precipitation,relativehumidity_2m,direct_radiation')
+    start_date = data.get('start_date', '2022-01-01')
+    end_date = data.get('end_date', datetime.now(timezone.utc).strftime('%Y-%m-%d'))
+    run_training = data.get('run_training', True)
+    bucket = data.get('bucket', INFLUX_BUCKET)
+
+    steps = []
+
+    # Steg 1: Verifiera prediction job
+    try:
+        conn = get_mysql()
+        cur = conn.cursor(pymysql.cursors.DictCursor)
+        cur.execute("SELECT id, name, forecast_type FROM prediction_jobs WHERE id = %s", (pid,))
+        job = cur.fetchone()
+        conn.close()
+        if job:
+            steps.append({'step': 'verify_job', 'status': 'ok',
+                          'message': f"Job {pid}: {job.get('name', '')} ({job.get('forecast_type', '')})"})
+        else:
+            steps.append({'step': 'verify_job', 'status': 'error',
+                          'message': f'Job {pid} finns inte — skapa det först'})
+            return jsonify({'status': 'error', 'steps': steps}), 400
+    except Exception as e:
+        steps.append({'step': 'verify_job', 'status': 'error', 'message': str(e)})
+        return jsonify({'status': 'error', 'steps': steps}), 500
+
+    # Steg 2: Hämta historisk väderdata
+    try:
+        with app.test_client() as tc:
+            resp = tc.post('/api/weather/backfill', json={
+                'lat': lat, 'lon': lon,
+                'start_date': start_date, 'end_date': end_date,
+                'weather_variables': weather_vars,
+                'pid': str(pid), 'bucket': bucket
+            }, content_type='application/json')
+            wr = resp.get_json()
+            if wr and wr.get('status') == 'ok':
+                steps.append({'step': 'weather_backfill', 'status': 'ok',
+                              'message': f"{wr.get('rows', 0)} väderrader ({start_date} → {end_date})"})
+            else:
+                steps.append({'step': 'weather_backfill', 'status': 'error',
+                              'message': (wr or {}).get('error', 'Okänt fel')})
+    except Exception as e:
+        steps.append({'step': 'weather_backfill', 'status': 'error', 'message': str(e)})
+
+    # Steg 3: Hämta historiska spotpriser
+    try:
+        area = bidding_zone.replace('_', '').upper()
+        if area not in ('SE1', 'SE2', 'SE3', 'SE4'):
+            area = 'SE3'
+        with app.test_client() as tc:
+            resp = tc.post('/api/prices/backfill', json={
+                'area': area,
+                'start_date': start_date,
+                'end_date': end_date,
+                'bucket': bucket
+            }, content_type='application/json')
+            pr = resp.get_json()
+            if pr and pr.get('status') == 'ok':
+                steps.append({'step': 'price_backfill', 'status': 'ok',
+                              'message': f"Spotpriser {area} ({start_date} → {end_date})"})
+            else:
+                msg = (pr or {}).get('error', 'Okänt fel')
+                steps.append({'step': 'price_backfill', 'status': 'warning', 'message': msg})
+    except Exception as e:
+        steps.append({'step': 'price_backfill', 'status': 'warning', 'message': str(e)})
+
+    # Steg 4: Träning
+    if run_training:
+        try:
+            with app.test_client() as tc:
+                resp = tc.post('/api/train', json={'pid': int(pid)},
+                               content_type='application/json')
+                tr = resp.get_json()
+                if tr and tr.get('status') == 'ok':
+                    steps.append({'step': 'training', 'status': 'ok',
+                                  'message': f"Träning startad för pid {pid}"})
+                else:
+                    steps.append({'step': 'training', 'status': 'error',
+                                  'message': (tr or {}).get('error', 'Träningsfel')})
+        except Exception as e:
+            steps.append({'step': 'training', 'status': 'error', 'message': str(e)})
+
+    all_ok = all(s['status'] == 'ok' for s in steps)
+    return jsonify({'status': 'ok' if all_ok else 'partial', 'pid': pid, 'steps': steps})
+
+
+@app.route('/api/weather/variables', methods=['GET'])
+def weather_variables_list():
+    """Tillgängliga vädervariabler med metadata."""
+    return jsonify([
+        {'id': 'temperature_2m', 'name': 'Temperatur', 'unit': '°C', 'default': True},
+        {'id': 'windspeed_10m', 'name': 'Vindhastighet', 'unit': 'km/h', 'default': True},
+        {'id': 'cloudcover', 'name': 'Molnighet', 'unit': '%', 'default': True},
+        {'id': 'precipitation', 'name': 'Nederbörd', 'unit': 'mm', 'default': True},
+        {'id': 'relativehumidity_2m', 'name': 'Luftfuktighet', 'unit': '%', 'default': True},
+        {'id': 'direct_radiation', 'name': 'Direkt solinstrålning', 'unit': 'W/m²', 'default': True},
+        {'id': 'diffuse_radiation', 'name': 'Diffus solinstrålning', 'unit': 'W/m²', 'default': False},
+        {'id': 'shortwave_radiation', 'name': 'Kortvågsstrålning (GHI)', 'unit': 'W/m²', 'default': False},
+        {'id': 'snowfall', 'name': 'Snöfall', 'unit': 'cm', 'default': False},
+        {'id': 'surface_pressure', 'name': 'Lufttryck', 'unit': 'hPa', 'default': False},
+        {'id': 'winddirection_10m', 'name': 'Vindriktning', 'unit': '°', 'default': False},
+        {'id': 'windgusts_10m', 'name': 'Vindbyar', 'unit': 'km/h', 'default': False},
+    ])
+
 if __name__ == '__main__':
     print('OpenSTEF Manager startar pa http://0.0.0.0:5000')
     app.run(host='0.0.0.0', port=5000, debug=False)

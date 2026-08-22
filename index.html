@@ -374,7 +374,20 @@
     main { padding: 1rem; }
     header { padding: 0.75rem 1rem; }
   }
-</style>
+
+  #weather-vars-grid label, #station-setup-chain label {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    text-transform: none !important;
+    font-size: 0.82rem !important;
+    color: var(--text) !important;
+    letter-spacing: 0 !important;
+    margin-bottom: 0 !important;
+    justify-content: flex-start !important;
+    width: fit-content !important;
+  }
+  </style>
 </head>
 <body>
 <div class="app">
@@ -527,6 +540,38 @@
               </div>
           </div>
         </div>
+        
+              <!-- Elprisområde -->
+              <div class="form-group">
+                <label>Elprisområde</label>
+                <div id="zone-selector" style="display:flex;gap:6px;margin-top:4px">
+                  <button type="button" class="zone-btn" data-zone="SE1" onclick="selectZone(this)" style="flex:1;padding:8px 4px;border:1px solid var(--border,#2d3748);border-radius:6px;background:transparent;color:var(--text,#e2e8f0);cursor:pointer;font-size:0.8rem;transition:all 0.15s">SE1</button>
+                  <button type="button" class="zone-btn" data-zone="SE2" onclick="selectZone(this)" style="flex:1;padding:8px 4px;border:1px solid var(--border,#2d3748);border-radius:6px;background:transparent;color:var(--text,#e2e8f0);cursor:pointer;font-size:0.8rem;transition:all 0.15s">SE2</button>
+                  <button type="button" class="zone-btn selected" data-zone="SE3" onclick="selectZone(this)" style="flex:1;padding:8px 4px;border:1px solid var(--accent,#00e5ff);border-radius:6px;background:rgba(0,229,255,0.1);color:var(--accent,#00e5ff);cursor:pointer;font-size:0.8rem;font-weight:600;transition:all 0.15s">SE3</button>
+                  <button type="button" class="zone-btn" data-zone="SE4" onclick="selectZone(this)" style="flex:1;padding:8px 4px;border:1px solid var(--border,#2d3748);border-radius:6px;background:transparent;color:var(--text,#e2e8f0);cursor:pointer;font-size:0.8rem;transition:all 0.15s">SE4</button>
+                </div>
+                <input type="hidden" id="new-bidding-zone" value="SE3">
+              </div>
+
+              <!-- Vädervariabler -->
+              <div class="form-group" style="margin-top:0.5rem">
+                <label>Vädervariabler (Open-Meteo)</label>
+                <div id="weather-vars-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:4px">
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="temperature_2m" checked> Temperatur</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="windspeed_10m" checked> Vindhastighet</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="cloudcover" checked> Molnighet</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="precipitation" checked> Nederbörd</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="relativehumidity_2m" checked> Luftfuktighet</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="direct_radiation" checked> Direkt solstrålning</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="diffuse_radiation"> Diffus solstrålning</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="shortwave_radiation"> Kortvågsstrålning (GHI)</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="snowfall"> Snöfall</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="surface_pressure"> Lufttryck</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="winddirection_10m"> Vindriktning</label>
+                  <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:0.82rem"><input type="checkbox" class="weather-var" value="windgusts_10m"> Vindbyar</label>
+                </div>
+              </div>
+
         <button class="btn btn-primary" onclick="createJob()">➕ Skapa prediction job</button>
         <div id="station-alert" style="margin-top:1rem"></div>
       </div>
@@ -545,7 +590,44 @@
           </table>
         </div>
       </div>
+
+      <!-- ═══ STATION SETUP — HELA KEDJAN ═══ -->
+      <div id="station-setup-chain" class="card" style="margin-top:1.5rem;border:1px solid var(--accent,#00e5ff)">
+        <div class="card-title" style="color:var(--accent,#00e5ff)">🚀 Sätt upp station — hela kedjan</div>
+        <p style="font-size:0.78rem;color:var(--muted,#8892b0);margin-bottom:1rem;line-height:1.5">
+          Kör automatiskt: verifiera job → hämta väderhistorik → hämta spotpriser → starta träning.<br>
+          <strong style="color:var(--text,#e2e8f0)">Kräver: skapat prediction job + uppladdad förbrukningsdata.</strong>
+        </p>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:1rem">
+          <div class="form-group">
+            <label>Prediction job</label>
+            <select id="setup-pid" style="width:100%">
+              <option value="">- Välj job -</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Historik från</label>
+            <input type="date" id="setup-start-date" value="2022-01-01" style="width:100%">
+          </div>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--text,#e2e8f0);cursor:pointer;margin-bottom:1rem">
+          <input type="checkbox" id="setup-run-training" checked> Kör träning direkt efter datahämtning
+        </label>
+
+        <button onclick="runStationSetup()" id="setup-btn" class="btn btn-primary" style="background:linear-gradient(135deg,#00e5ff,#7b2fff);border:none;font-weight:700;letter-spacing:0.05em">
+          ▶ KÖR HELA KEDJAN
+        </button>
+
+        <div id="setup-progress" style="margin-top:1rem;display:none">
+          <div style="font-size:0.7rem;text-transform:uppercase;color:var(--muted,#8892b0);margin-bottom:0.5rem">STATUS</div>
+          <div id="setup-steps" style="font-family:monospace;font-size:0.8rem;line-height:1.8"></div>
+        </div>
+      </div>
+
     </div>
+
     <!-- UPLOAD -->
     <div class="panel" id="panel-upload">
       <div class="card">
@@ -1086,6 +1168,8 @@ async function createJob() {
     horizon_minutes: document.getElementById('new-horizon').value,
     resolution_minutes: document.getElementById('new-resolution').value,
     model: document.getElementById('new-model').value,
+    electricity_bidding_zone: (document.getElementById('new-bidding-zone') || {}).value || 'SE3',
+    weather_variables: getSelectedWeatherVars(),
   };
   if (!data.name) { showAlert('station-alert', 'Ange ett namn', 'error'); return; }
   if (!data.sid) data.sid = data.name.toLowerCase().replace(/\s+/g, '_');
