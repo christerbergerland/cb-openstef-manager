@@ -1,0 +1,20 @@
+@reboot sleep 30 && bash /home/cb/restore_grafana.sh >> /home/cb/logs/grafana_restore.log 2>&1
+0 2 * * * curl -s http://admin:admin@localhost:3001/api/dashboards/uid/fflbybyn23ym8b | python3 -c 'import sys,json; d=json.load(sys.stdin); print(json.dumps(d["dashboard"], indent=2))' > /home/cb/backups/grafana_dashboard_$(date +\%Y\%m\%d).json 2>&1
+0 3 * * * sudo cp /data/docker/volumes/haos/_data/supervisor/backup/*.tar /data/homeassistant/ha_backups/ 2>/dev/null && echo $(date) 'HA backup kopierad' >> /home/cb/logs/ha_backup.log
+10 * * * * docker exec openadr-manager python3 /openstef_to_vtn.py >> /home/cb/logs/openstef_to_vtn.log 2>&1
+0 * * * * python3 /home/cb/fetch_weather.py >> /home/cb/logs/weather.log 2>&1
+
+# ── Spotpriser dagligen kl 14:15-14:18 (alla zoner) ──
+15 14 * * * curl -s -X POST http://localhost:5000/api/prices/fetch -H "Content-Type: application/json" -d '{"area":"SE1"}' >> /tmp/spotpris.log 2>&1
+16 14 * * * curl -s -X POST http://localhost:5000/api/prices/fetch -H "Content-Type: application/json" -d '{"area":"SE2"}' >> /tmp/spotpris.log 2>&1
+17 14 * * * curl -s -X POST http://localhost:5000/api/prices/fetch -H "Content-Type: application/json" -d '{"area":"SE3"}' >> /tmp/spotpris.log 2>&1
+18 14 * * * curl -s -X POST http://localhost:5000/api/prices/fetch -H "Content-Type: application/json" -d '{"area":"SE4"}' >> /tmp/spotpris.log 2>&1
+
+# ── Väder var 6:e timme (alla zoner med area-tag) ──
+0 */6 * * * curl -s -X POST http://localhost:5000/api/weather/fetch -H "Content-Type: application/json" -d '{"lat":65.58,"lon":22.15,"area":"SE1","location":"Luleå"}' >> /tmp/vader.log 2>&1
+5 */6 * * * curl -s -X POST http://localhost:5000/api/weather/fetch -H "Content-Type: application/json" -d '{"lat":62.39,"lon":17.31,"area":"SE2","location":"Sundsvall"}' >> /tmp/vader.log 2>&1
+10 */6 * * * curl -s -X POST http://localhost:5000/api/weather/fetch -H "Content-Type: application/json" -d '{"lat":59.41,"lon":13.48,"area":"SE3","location":"Karlstad"}' >> /tmp/vader.log 2>&1
+15 */6 * * * curl -s -X POST http://localhost:5000/api/weather/fetch -H "Content-Type: application/json" -d '{"lat":55.60,"lon":13.00,"area":"SE4","location":"Malmö"}' >> /tmp/vader.log 2>&1
+15 * * * * /home/cb/check_forecast.sh
+0 3 * * * docker exec -e MLFLOW_TRACKING_URI=http://mlflow:8099 openstef-manager python3 /app/train_model.py 2>&1 | /home/cb/ts.sh >> /home/cb/logs/train_465.log
+5 * * * * docker exec -e MLFLOW_TRACKING_URI=http://mlflow:8099 openstef-manager python3 /app/make_prediction.py 2>&1 | /home/cb/ts.sh >> /home/cb/logs/forecast_465.log
