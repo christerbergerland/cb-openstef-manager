@@ -320,6 +320,93 @@ def ingest_csv():
         return jsonify({'error': str(e)}), 500
 
 
+
+# ── API: Ellevio CSV-import ──────────────────────────────────────────────────
+
+@app.route('/api/upload/ellevio', methods=['POST'])
+def ingest_ellevio():
+    """Importera Ellevio-formaterade CSV-filer direkt.
+    Ellevio-format: semikolon-separerat, decimalt komma,
+    header-rad börjar med 'date', första raden kan vara #Created-kommentar.
+    """
+    try:
+        files = request.files.getlist('files')
+        if not files:
+            files = [request.files['file']]
+
+        bucket = request.form.get('bucket', 'realised/autogen')
+        measurement = request.form.get('measurement', 'power')
+        system_tag = request.form.get('system_tag', 'Skoghall_uttag_System_1')
+
+        from zoneinfo import ZoneInfo
+        TZ_SE = ZoneInfo('Europe/Stockholm')
+        total_rows = 0
+        total_files = 0
+        errors = []
+
+        for f in files:
+            fname = f.filename or 'unknown'
+            try:
+                content = f.read().decode('utf-8-sig')
+                rows = []
+                for line in content.splitlines():
+                    line = line.strip()
+                    if not line or line.startswith('#') or line.lower().startswith('date'):
+                        continue
+                    parts = line.rstrip(';').split(';')
+                    if len(parts) < 2:
+                        continue
+                    date_str = parts[0].strip()
+                    val_str = parts[1].strip().replace(',', '.')
+                    try:
+                        val = float(val_str)
+                    except ValueError:
+                        continue
+                    try:
+                        local_dt = datetime.strptime(date_str, '%Y-%m-%d %H:%M')
+                        local_dt = local_dt.replace(tzinfo=TZ_SE)
+                        utc_dt = local_dt.astimezone(timezone.utc)
+                    except ValueError:
+                        continue
+                    rows.append({'time': utc_dt, 'output': val})
+
+                if not rows:
+                    errors.append(f'{fname}: inga rader')
+                    continue
+
+                df = pd.DataFrame(rows).set_index('time')
+                tag_columns = []
+                if system_tag:
+                    df['system'] = system_tag
+                    tag_columns = ['system']
+
+                client, write_api = get_influx_write()
+                write_api.write(
+                    bucket=bucket, org=INFLUX_ORG, record=df,
+                    data_frame_measurement_name=measurement,
+                    data_frame_tag_columns=tag_columns
+                )
+                client.close()
+                total_rows += len(df)
+                total_files += 1
+                logger.info(f'Ellevio import: {fname} -> {len(df)} rader')
+            except Exception as fe:
+                errors.append(f'{fname}: {str(fe)}')
+
+        result = {
+            'status': 'ok' if total_files > 0 else 'error',
+            'files_processed': total_files,
+            'total_rows': total_rows,
+        }
+        if errors:
+            result['errors'] = errors
+        return jsonify(result)
+
+    except Exception as e:
+        logger.error(f'Ellevio import error: {e}')
+        return jsonify({'error': str(e)}), 500
+
+
 # ── API: Open-Meteo Weather ──────────────────────────────────────────────────
 
 @app.route('/api/weather/fetch', methods=['POST'])

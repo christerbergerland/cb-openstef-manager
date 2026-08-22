@@ -636,11 +636,19 @@
           ℹ️ Stöder svensk CSV-format (semikolon-separerat, komma-decimal). Tidsstämpelkolumnen auto-detekteras.
         </div>
 
+                <div class="form-group" style="margin-bottom:1rem">
+          <label class="form-label">Filformat</label>
+          <select id="upload-format" onchange="onFormatChange(this.value)" style="width:100%">
+            <option value="standard">Standard CSV (välj kolumner manuellt)</option>
+            <option value="ellevio">Ellevio förbrukningsdata (auto-format)</option>
+          </select>
+        </div>
         <div class="upload-zone" id="upload-zone" onclick="document.getElementById('csv-file').click()">
           <div class="upload-icon">📂</div>
           <p>Klicka eller dra CSV-fil hit</p>
           <p style="margin-top:0.3rem;font-size:0.7rem">Stöder: .csv (svenska och standard format)</p>
           <input type="file" id="csv-file" accept=".csv" onchange="previewCSV(this)">
+          <input type="file" id="csv-file-multi" accept=".csv" multiple style="display:none" onchange="previewEllevio(this)">
         </div>
 
         <div style="margin-top:1.5rem">
@@ -1730,6 +1738,102 @@ function showAlert(id, msg, type) {
 // Init
 loadStatus();
 loadOverviewJobs();
-</script>
+
+    // ── Ellevio format-stöd ──
+    function onFormatChange(fmt) {
+      var zone = document.getElementById('upload-zone');
+      var configDiv = document.getElementById('csv-config');
+      var multiInput = document.getElementById('csv-file-multi');
+      var singleInput = document.getElementById('csv-file');
+      if (fmt === 'ellevio') {
+        zone.setAttribute('onclick', "document.getElementById('csv-file-multi').click()");
+        zone.querySelectorAll('p')[0].textContent = 'Klicka eller dra Ellevio CSV-filer hit (flera filer ok)';
+        configDiv.classList.add('hidden');
+      } else {
+        zone.setAttribute('onclick', "document.getElementById('csv-file').click()");
+        zone.querySelectorAll('p')[0].textContent = 'Klicka eller dra CSV-fil hit';
+      }
+    }
+
+    function previewEllevio(input) {
+      var files = input.files;
+      if (!files.length) return;
+      var configDiv = document.getElementById('csv-config');
+      var alertDiv = document.getElementById('upload-alert');
+
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var lines = e.target.result.split('\n').filter(function(l) {
+          return l.trim() && !l.startsWith('#') && !l.toLowerCase().startsWith('date');
+        });
+        var preview = lines.slice(0, 5);
+
+        var headRow = document.getElementById('preview-head');
+        var bodyEl = document.getElementById('preview-body');
+        headRow.innerHTML = '<th>Datum/tid</th><th>Förbrukning (kWh)</th>';
+        bodyEl.innerHTML = '';
+        preview.forEach(function(line) {
+          var parts = line.replace(/;$/,'').split(';');
+          if (parts.length >= 2) {
+            var tr = document.createElement('tr');
+            tr.innerHTML = '<td>' + parts[0] + '</td><td>' + parts[1] + '</td>';
+            bodyEl.appendChild(tr);
+          }
+        });
+
+        configDiv.classList.remove('hidden');
+        alertDiv.innerHTML = '<div class="alert alert-info">\uD83D\uDCC1 ' + files.length + ' Ellevio-fil(er) valda. Klicka "Ladda upp" for att importera.</div>';
+
+        var btn = configDiv.querySelector('.btn-green');
+        if (btn) {
+          btn.textContent = '\u2B06\uFE0F Ladda upp ' + files.length + ' Ellevio-fil(er)';
+          btn.setAttribute('onclick', 'ingestEllevio()');
+        }
+      };
+      reader.readAsText(files[0]);
+    }
+
+    async function ingestEllevio() {
+      var files = document.getElementById('csv-file-multi').files;
+      if (!files.length) { alert('Valj Ellevio-filer forst'); return; }
+
+      var spinner = document.getElementById('upload-spinner');
+      var alertDiv = document.getElementById('upload-alert');
+      spinner.classList.remove('hidden');
+      alertDiv.innerHTML = '<div class="alert alert-info">\u23F3 Laddar upp ' + files.length + ' filer...</div>';
+
+      var bucket = document.getElementById('upload-bucket').value;
+      var measurement = document.getElementById('upload-measurement').value;
+      var systemTag = document.getElementById('upload-system-tag').value;
+
+      var fd = new FormData();
+      for (var i = 0; i < files.length; i++) {
+        fd.append('files', files[i]);
+      }
+      fd.append('bucket', bucket);
+      fd.append('measurement', measurement);
+      fd.append('system_tag', systemTag);
+
+      try {
+        var resp = await fetch('/api/upload/ellevio', { method: 'POST', body: fd });
+        var data = await resp.json();
+        spinner.classList.add('hidden');
+
+        if (data.status === 'ok') {
+          var msg = '\u2705 Importerade ' + data.total_rows + ' rader fran ' + data.files_processed + ' fil(er)';
+          if (data.errors && data.errors.length) {
+            msg += '<br>\u26A0\uFE0F Varningar: ' + data.errors.join(', ');
+          }
+          alertDiv.innerHTML = '<div class="alert alert-success">' + msg + '</div>';
+        } else {
+          alertDiv.innerHTML = '<div class="alert alert-error">\u274C ' + (data.error || JSON.stringify(data.errors)) + '</div>';
+        }
+      } catch(err) {
+        spinner.classList.add('hidden');
+        alertDiv.innerHTML = '<div class="alert alert-error">\u274C Natverksfel: ' + err + '</div>';
+      }
+    }
+
+  </script>
 </body>
 </html>
