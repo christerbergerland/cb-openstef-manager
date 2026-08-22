@@ -993,6 +993,7 @@ LOG_FILES = {
     "train": "/app/logs/train_465.log",
     "openstef_to_vtn": "/app/logs/openstef_to_vtn.log",
     "weather": "/app/logs/weather.log",
+    "alarm": "/app/logs/alarm.log",
 }
 
 @app.route('/api/logs/status')
