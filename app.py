@@ -1012,12 +1012,22 @@ def logs_status():
                     last_success = line.strip()
                 if not last_error and ('error' in low or 'fel ' in low or 'exception' in low or 'not found' in low):
                     last_error = line.strip()
-            result[name] = {
-                "ok": last_success is not None and (last_error is None or (last_success in lines and last_error in lines and lines.index(last_success) > lines.index(last_error))),
-                "last_success": last_success,
-                "last_error": last_error,
-                "last_line": lines[-1] if lines else None,
-            }
+            # Alarm-logg: inga alarm = OK
+            if name == 'alarm':
+                has_alarm = any('PROGNOS' in l or 'MISSLYCKADES' in l or 'EJ UPPDATERAD' in l for l in lines)
+                result[name] = {
+                    "ok": not has_alarm,
+                    "last_success": "Inga aktiva alarm" if not has_alarm else None,
+                    "last_error": last_error if has_alarm else None,
+                    "last_line": lines[-1] if lines else None,
+                }
+            else:
+                result[name] = {
+                    "ok": last_success is not None and (last_error is None or (last_success in lines and last_error in lines and lines.index(last_success) > lines.index(last_error))),
+                    "last_success": last_success,
+                    "last_error": last_error,
+                    "last_line": lines[-1] if lines else None,
+                }
         except FileNotFoundError:
             result[name] = {"ok": False, "last_success": None, "last_error": "Loggfil saknas", "last_line": None}
         except Exception as e:
