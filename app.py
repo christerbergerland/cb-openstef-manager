@@ -443,11 +443,11 @@ def fetch_weather():
         points = []
         for i, t_str in enumerate(om['hourly']['time']):
             t = datetime.fromisoformat(t_str).replace(tzinfo=timezone.utc)
-            p = Point('weather_history') \
-                .tag('area', area) \
+            p = Point('weather') \
+                .tag('source', 'open_meteo') \
                 .tag('location', location) \
                 .field('temp', float(om['hourly']['temperature_2m'][i]) if om['hourly']['temperature_2m'][i] is not None else None) \
-                .field('wind_speed', float(om['hourly']['windspeed_10m'][i]) if om['hourly']['windspeed_10m'][i] is not None else None) \
+                .field('windspeed', float(om['hourly']['windspeed_10m'][i]) if om['hourly']['windspeed_10m'][i] is not None else None) \
                 .field('cloud_cover', float(om['hourly']['cloudcover'][i]) if om['hourly']['cloudcover'][i] is not None else None) \
                 .field('precipitation', float(om['hourly']['precipitation'][i]) if om['hourly']['precipitation'][i] is not None else None) \
                 .field('humidity', float(om['hourly']['relativehumidity_2m'][i]) if om['hourly']['relativehumidity_2m'][i] is not None else None) \
@@ -476,10 +476,23 @@ def backfill_weather():
     """Backfill historisk väderdata från Open-Meteo Archive API."""
     import time as _time
     data = request.json or {}
+    # Slå upp stationsnamn från pid
+    pid = data.get("pid")
+    name = data.get("name", "")
+    if pid and not name:
+        try:
+            conn = get_mysql()
+            with conn.cursor() as cur:
+                cur.execute("SELECT name FROM predictions WHERE id=%s", (pid,))
+                row = cur.fetchone()
+                if row: name = row["name"]
+            conn.close()
+        except: pass
+    if not name: name = "unknown"
     area = data.get('area', 'SE3')
     start_date = data.get('start_date', '2022-01-01')
     end_date = data.get('end_date', '2026-08-21')
-    bucket = data.get('bucket', INFLUX_BUCKET)
+    bucket = data.get('bucket', 'forecast_latest/autogen')
 
     if area not in WEATHER_ZONES:
         return jsonify({'error': f'Ogiltig zon: {area}'}), 400
@@ -510,7 +523,7 @@ def backfill_weather():
                 f"https://archive-api.open-meteo.com/v1/archive"
                 f"?latitude={lat}&longitude={lon}"
                 f"&start_date={chunk_start.isoformat()}&end_date={chunk_end.isoformat()}"
-                f"&hourly=temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover"
+                f"&hourly=temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover,precipitation"
                 f"&timezone=UTC"
             )
 
@@ -530,6 +543,7 @@ def backfill_weather():
                         'wind_speed': om['hourly']['wind_speed_10m'][i],
                         'radiation': om['hourly']['shortwave_radiation'][i],
                         'cloud_cover': om['hourly']['cloud_cover'][i],
+                        'precipitation': om['hourly']['precipitation'][i],
                     })
 
                 df = pd.DataFrame(records).set_index('time').dropna(how='all')
@@ -539,13 +553,14 @@ def backfill_weather():
                     from influxdb_client import Point
                     points = []
                     for idx, row in df.iterrows():
-                        p = Point('weather_history') \
-                            .tag('area', area) \
-                            .tag('location', zone['name']) \
+                        p = Point('weather') \
+                            .tag('source', 'open_meteo') \
+                            .tag('input_city', name) \
                             .field('temp', float(row['temp']) if pd.notna(row['temp']) else None) \
-                            .field('wind_speed', float(row['wind_speed']) if pd.notna(row['wind_speed']) else None) \
+                            .field('windspeed', float(row['wind_speed']) if pd.notna(row['wind_speed']) else None) \
                             .field('radiation', float(row['radiation']) if pd.notna(row['radiation']) else None) \
-                            .field('cloud_cover', float(row['cloud_cover']) if pd.notna(row['cloud_cover']) else None) \
+                            .field('cloud_cover', int(row['cloud_cover']) if pd.notna(row['cloud_cover']) else None) \
+                            .field('precipitation', float(row['precipitation']) if pd.notna(row['precipitation']) else None) \
                             .time(idx)
                         points.append(p)
                     write_api.write(bucket=bucket, org=INFLUX_ORG, record=points)
@@ -750,10 +765,26 @@ def backfill_prices():
 
         total_points = 0
         days_ok = 0
+
+        # Kolla vilka dagar som redan finns i InfluxDB
+        existing_days = set()
+        try:
+            flux_q = f'from(bucket: "{bucket}") |> range(start: {d_start.isoformat()}T00:00:00Z, stop: {(d_end + timedelta(days=1)).isoformat()}T00:00:00Z) |> filter(fn: (r) => r._measurement == "spot_price" and r.area == "{area}" and r._field == "price_sek_kwh") |> aggregateWindow(every: 1d, fn: count) |> filter(fn: (r) => r._value > 0)'
+            tables = client.query_api().query(flux_q)
+            for table in tables:
+                for record in table.records:
+                    existing_days.add(record.get_time().strftime("%Y-%m-%d"))
+            logger.info(f"InfluxDB har redan {len(existing_days)} dagar med priser för {area}")
+        except Exception as eq:
+            logger.warning(f"Kunde inte kolla InfluxDB: {eq}")
         days_fail = 0
         current = d_start
-
         while current <= d_end:
+            # Hoppa över dagar som redan finns i InfluxDB
+            if current.strftime("%Y-%m-%d") in existing_days:
+                days_ok += 1
+                current += timedelta(days=1)
+                continue
             url = f"https://www.elprisetjustnu.se/api/v1/prices/{current.year}/{current.strftime('%m-%d')}_{area}.json"
             try:
                 r = requests.get(url, timeout=15)
@@ -1170,7 +1201,7 @@ def station_setup():
     try:
         conn = get_mysql()
         cur = conn.cursor(pymysql.cursors.DictCursor)
-        cur.execute("SELECT id, name, forecast_type FROM prediction_jobs WHERE id = %s", (pid,))
+        cur.execute("SELECT id, name, forecast_type FROM predictions WHERE id = %s", (pid,))
         job = cur.fetchone()
         conn.close()
         if job:
@@ -1229,7 +1260,7 @@ def station_setup():
     if run_training:
         try:
             with app.test_client() as tc:
-                resp = tc.post('/api/train', json={'pid': int(pid)},
+                resp = tc.post('/api/run/train', json={'pid': int(pid)},
                                content_type='application/json')
                 tr = resp.get_json()
                 if tr and tr.get('status') == 'ok':

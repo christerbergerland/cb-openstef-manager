@@ -620,7 +620,7 @@
           ▶ KÖR HELA KEDJAN
         </button>
 
-        <div id="setup-progress" style="margin-top:1rem;display:none">
+        <div id="setup-progress" style="margin-top:1rem;font-family:monospace;font-size:0.85rem;line-height:2;background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.2);border-radius:8px;padding:1rem;min-height:40px"></div><div id="setup-progress-dummy" style="display:none">
           <div style="font-size:0.7rem;text-transform:uppercase;color:var(--muted,#8892b0);margin-bottom:0.5rem">STATUS</div>
           <div id="setup-steps" style="font-family:monospace;font-size:0.8rem;line-height:1.8"></div>
         </div>
@@ -1155,6 +1155,68 @@ async function loadJobs() {
   } catch(e) {
     document.getElementById('jobs-table-body').innerHTML = '<tr><td colspan="9" style="color:var(--red)">Fel: ' + e.message + '</td></tr>';
   }
+  var setupSel = document.getElementById("setup-pid");
+  if (setupSel) {
+    try {
+      var r2 = await fetch('/api/jobs');
+      var j2 = await r2.json();
+      setupSel.innerHTML = '<option value="">- Valj job -</option>' + j2.map(function(j){return '<option value="'+j.id+'">'+j.id+' - '+j.name+'</option>';}).join('');
+    } catch(e2) {}
+  }
+}
+
+
+async function runStationSetup() {
+  var pid = document.getElementById('setup-pid').value;
+  if (!pid) { alert('Valj ett prediction job'); return; }
+  var startDate = document.getElementById('setup-start-date').value || '2022-01-01';
+  var runTraining = document.getElementById('setup-run-training').checked;
+  var btn = document.getElementById('setup-btn');
+  btn.disabled = true;
+  var prog = document.getElementById('setup-progress');
+  prog.innerHTML = '<div style="color:#ffb300">Startar...</div>';
+  function addStep(icon, text) {
+    prog.innerHTML += '<div>' + icon + ' ' + text + '</div>';
+  }
+  function updateLast(icon, text) {
+    var divs = prog.querySelectorAll('div');
+    if (divs.length) divs[divs.length-1].innerHTML = icon + ' ' + text;
+  }
+  // Hamta area fran prediction job
+  var jobArea = "SE3";
+  try {
+    var jr = await fetch("/api/jobs"); var jdata = await jr.json();
+    var thisJob = jdata.find(function(j){ return j.id == pid; });
+    if (thisJob && thisJob.area) jobArea = thisJob.area;
+  } catch(e) { console.warn("Kunde inte hamta area:", e); }
+  var steps = [
+    {name: "Verifierar prediction job...", url: "/api/jobs"},
+    {name: 'Hamtar vaderhistorik (kan ta flera minuter)...', url: '/api/weather/backfill', method: 'POST', body: {pid: pid, start_date: startDate}},
+    {name: 'Hamtar spotpriser...', url: '/api/prices/backfill', method: 'POST', body: {area: jobArea, start_date: startDate, end_date: new Date().toISOString().slice(0,10)}},
+  ];
+  if (runTraining) steps.push({name: 'Tranar modell (kan ta flera minuter)...', url: '/api/run/train', method: 'POST', body: {pid: parseInt(pid)}});
+  var allOk = true;
+  for (var i = 0; i < steps.length; i++) {
+    var s = steps[i];
+    addStep('<span style="color:#ffb300">&#9203;</span>', s.name);
+    try {
+      var opts = s.method === 'POST' ? {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(s.body||{})} : {};
+      var res = await fetch(s.url, opts);
+      var data = await res.json();
+      if (res.ok && !data.error) {
+        updateLast('<span style="color:#00e676">&#10004;</span>', s.name.replace('...','') + ' - OK');
+      } else {
+        updateLast('<span style="color:#ff5252">&#10008;</span>', s.name.replace('...','') + ' - ' + (data.error || data.message || 'Fel'));
+        allOk = false; break;
+      }
+    } catch(e) {
+      updateLast('<span style="color:#ff5252">&#10008;</span>', s.name.replace('...','') + ' - ' + e.message);
+      allOk = false; break;
+    }
+  }
+  if (allOk) addStep('<span style="color:#00e676">&#9989;</span>', '<strong>Hela kedjan klar!</strong>');
+  btn.disabled = false;
+  btn.textContent = 'KOR HELA KEDJAN';
 }
 
 async function loadJobsForSelect() {
@@ -1166,6 +1228,9 @@ async function loadJobsForSelect() {
   } catch(e) {}
 }
 
+function getSelectedWeatherVars() {
+  return [...document.querySelectorAll(".weather-var:checked")].map(c => c.value);
+}
 async function createJob() {
   const data = {
     name: document.getElementById('new-name').value,
@@ -1180,7 +1245,7 @@ async function createJob() {
     weather_variables: getSelectedWeatherVars(),
   };
   if (!data.name) { showAlert('station-alert', 'Ange ett namn', 'error'); return; }
-  if (!data.sid) data.sid = data.name.toLowerCase().replace(/\s+/g, '_');
+  if (!data.sid) data.sid = data.name.replace(/_uttag$/, '') + '_uttag_System_1';
   try {
     const res = await fetch('/api/jobs', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
     const result = await res.json();
@@ -1280,7 +1345,7 @@ async function onJobSelectChange(sel) {
   const jobs = await res.json();
   const job = jobs.find(j => String(j.id) === String(pid));
   if (job && job.name) {
-    document.getElementById('upload-system-tag').value = job.name + '_uttag_System_1';
+    document.getElementById('upload-system-tag').value = job.name.replace(/_uttag$/, '') + '_uttag_System_1';
   }
 }
 
