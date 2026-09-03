@@ -1,0 +1,21 @@
+{
+  "HA_URL": "http://100.65.107.97:8123",
+  "HA_TOKEN": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiIxNDVlMDcyZTkyYWY0MDlmODRkOWJmZjJmNzIzOTUzMiIsImlhdCI6MTc3ODM1MDg2MiwiZXhwIjoyMDkzNzEwODYyfQ.GWNySF0L9DpPRDQ_rBsfl1xSvUXOmXxxcNYRivrf3KQ",
+  "ha_instances": {
+    "60610465-6d35-4355-b89e-c75623451b89": {
+      "name": "HA-Skoghall",
+      "ha_url": "http://100.65.107.97:8123",
+      "ha_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiIxNDVlMDcyZTkyYWY0MDlmODRkOWJmZjJmNzIzOTUzMiIsImlhdCI6MTc3ODM1MDg2MiwiZXhwIjoyMDkzNzEwODYyfQ.GWNySF0L9DpPRDQ_rBsfl1xSvUXOmXxxcNYRivrf3KQ",
+      "ven_user": "ha-skoghall",
+      "ven_pass": "skoghall"
+    }
+  },
+  "program_targets": {
+    "cc0d718e-d737-4de9-bde1-fa5188236f55": [
+      "HA-Skoghall"
+    ],
+    "92cebfc9-e5d0-4c20-8909-96975c7db601": [
+      "HA-Skoghall"
+    ]
+  }
+}
