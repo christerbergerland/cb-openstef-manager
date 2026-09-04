@@ -290,6 +290,54 @@ def _patch_country_mapping():
         logger.warning(f"SE-patch: kunde inte patcha country mapping: {e}")
         return False
 
+
+
+def _patch_prediction_job_sql():
+    """Patcha SQL-queryn i PredictionJobRetriever sa electricity_bidding_zone selectas."""
+    try:
+        from openstef_dbc.services.prediction_job import PredictionJobRetriever
+        import inspect
+        src = inspect.getsource(PredictionJobRetriever.build_get_prediction_jobs_query)
+        if 'p.electricity_bidding_zone' not in src:
+            orig_method = PredictionJobRetriever.build_get_prediction_jobs_query
+
+            @classmethod
+            def patched_build_query(cls, pid=None, model_type=None, is_active=None, only_ato=False, limit=None):
+                query = orig_method.__func__(cls, pid=pid, model_type=model_type, is_active=is_active, only_ato=only_ato, limit=limit)
+                query = query.replace(
+                    "p.train_components,",
+                    "p.train_components,\n                p.electricity_bidding_zone,\n                p.flatliner_threshold_minutes,"
+                )
+                return query
+
+            PredictionJobRetriever.build_get_prediction_jobs_query = patched_build_query
+            logger.info("SE-patch: SQL-query patchad med electricity_bidding_zone + flatliner_threshold_minutes")
+        else:
+            logger.info("SE-patch: SQL-query redan patchad")
+        return True
+    except Exception as e:
+        logger.warning(f"SE-patch: kunde inte patcha SQL-query: {e}")
+        return False
+
+
+def _patch_flatliner_default():
+    """Patcha default flatliner_threshold_minutes fran 1440 till 17280 (12 dagar)."""
+    try:
+        from openstef.data_classes.prediction_job import PredictionJobDataClass
+        for field_name, field_obj in PredictionJobDataClass.__fields__.items():
+            if field_name == "flatliner_threshold_minutes":
+                if field_obj.default == 1440:
+                    field_obj.default = 17280
+                    logger.info("SE-patch: flatliner_threshold_minutes default andrad 1440 -> 17280")
+                else:
+                    logger.info(f"SE-patch: flatliner_threshold_minutes default redan {field_obj.default}")
+                return True
+        logger.warning("SE-patch: flatliner_threshold_minutes field hittades inte")
+        return False
+    except Exception as e:
+        logger.warning(f"SE-patch: kunde inte patcha flatliner default: {e}")
+        return False
+
 def apply():
     """Applicera alla SE-patchar. Anropa en gång vid uppstart."""
     logger.info("SE-patch: applicerar patchar för Sverige-stöd...")
@@ -297,7 +345,9 @@ def apply():
     p = _patch_prediction_job_defaults()
     bz = _patch_bidding_zone_enum()
     cm = _patch_country_mapping()
-    logger.info(f"SE-patch: klart (weather={w}, prediction_job={p}, bidding_zone_enum={bz}, country_mapping={cm})")
+    sql = _patch_prediction_job_sql()
+    fl = _patch_flatliner_default()
+    logger.info(f"SE-patch: klart (weather={w}, prediction_job={p}, bidding_zone_enum={bz}, country_mapping={cm}, sql={sql}, flatliner={fl})")
     return w and p
 
 

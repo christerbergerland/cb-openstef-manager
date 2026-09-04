@@ -1,3 +1,6 @@
+import openstef_se_patch
+openstef_se_patch.apply()
+
 from datetime import datetime, timedelta, UTC
 from openstef.pipeline.create_forecast import create_forecast_pipeline
 from openstef_dbc.database import DataBase
@@ -14,12 +17,16 @@ def main():
         try:
             datetime_start = datetime.now(tz=UTC) - timedelta(days=14)
             datetime_end = datetime.now(tz=UTC) + timedelta(minutes=pj["horizon_minutes"])
+            # Hämta bidding zone från pj (enum-objekt) eller fallback SE_3
+            zone = pj.get("electricity_bidding_zone")
+            zone_str = zone.value if hasattr(zone, 'value') else str(zone) if zone else "SE_3"
             input_data = database.get_model_input(
                 pid=pj["id"],
                 location=[pj["lat"], pj["lon"]],
                 datetime_start=datetime_start,
                 datetime_end=datetime_end,
                 forecast_resolution=str(pj["resolution_minutes"]) + "min",
+                entsoe_bidding_zone=zone_str,
             )
             pj["completeness_threshold"] = 0.2
             forecast = create_forecast_pipeline(

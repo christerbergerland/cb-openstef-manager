@@ -1345,7 +1345,7 @@ async function onJobSelectChange(sel) {
   const jobs = await res.json();
   const job = jobs.find(j => String(j.id) === String(pid));
   if (job && job.name) {
-    document.getElementById('upload-system-tag').value = job.name.replace(/_uttag$/, '') + '_uttag_System_1';
+    document.getElementById('upload-system-tag').value = job.sid || job.name.replace(/_uttag$/, '') + '_uttag_System_1';
   }
 }
 
